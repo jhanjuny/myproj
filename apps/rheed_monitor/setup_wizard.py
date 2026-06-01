@@ -68,7 +68,7 @@ class SetupWizard(QDialog):
         layout.addWidget(mvs_box)
 
         # ── 카메라 설정 ──────────────────────────────────────────────────
-        cam_box = QGroupBox("카메라 (HIKROBOT GigE)")
+        cam_box = QGroupBox("카메라 (HIKROBOT GigE / USB3.0)")
         cam_form = QFormLayout(cam_box)
 
         self._device_index = QSpinBox(); self._device_index.setRange(0, 9)

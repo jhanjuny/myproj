@@ -30,7 +30,7 @@ from PyQt5.QtCore import Qt, QThread, QTimer, pyqtSignal, pyqtSlot
 from PyQt5.QtGui import QImage, QPixmap, QCursor
 from PyQt5.QtWidgets import (
     QAction, QCheckBox, QDoubleSpinBox, QFileDialog, QGroupBox,
-    QHBoxLayout, QLabel, QMainWindow, QMessageBox, QPushButton,
+    QHBoxLayout, QInputDialog, QLabel, QMainWindow, QMessageBox, QPushButton,
     QSizePolicy, QSlider, QSpinBox, QStatusBar, QVBoxLayout, QWidget,
     QToolBar,
 )
@@ -542,11 +542,24 @@ class MainWindow(QMainWindow):
             QMessageBox.warning(self, "카메라 없음", "\n".join(devs))
             return
 
+        # 카메라 선택: 1대면 자동, 복수면 선택 다이얼로그
+        if len(devs) == 1:
+            device_index = 0
+        else:
+            item, ok = QInputDialog.getItem(
+                self, "카메라 선택",
+                "연결할 카메라를 선택하세요 ([GigE] / [USB]):",
+                devs, 0, False,
+            )
+            if not ok:
+                return
+            device_index = devs.index(item)
+
         self._stop_all_threads()
         try:
             cam_cfg = self._cfg.get("camera", {})
             self._camera = HikrobotCamera(
-                device_index=cam_cfg.get("device_index", 0),
+                device_index=device_index,
                 exposure_us=cam_cfg.get("exposure_us", 10000.0),
                 gain_db=cam_cfg.get("gain_db", 0.0),
             )
@@ -563,7 +576,7 @@ class MainWindow(QMainWindow):
         self._btn_snap.setEnabled(True)
         self._roi_center = None
         self._graph.reset()
-        self._status(f"카메라 연결됨 — {devs[0]}")
+        self._status(f"카메라 연결됨 — {devs[device_index]}")
 
     # ──────────────────────────────── 슬롯: ROI ────────────────────────────
 

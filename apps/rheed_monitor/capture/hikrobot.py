@@ -504,34 +504,52 @@ def mvs_error_message() -> str:
 
 
 def list_devices() -> list[str]:
-    """검색된 GigE 카메라 목록 반환 (UI 표시용)."""
+    """검색된 카메라 목록 반환 (GigE + USB3.0, UI 표시용)."""
     if not _mvs_available:
         return [f"[MVS 없음] {_MVS_IMPORT_ERROR}"]
     from MvCameraControl_class import MvCamera, MV_CC_DEVICE_INFO_LIST, MV_CC_DEVICE_INFO, MV_GIGE_DEVICE  # type: ignore
+    try:
+        from MvCameraControl_class import MV_USB_DEVICE as _MV_USB  # type: ignore
+    except ImportError:
+        _MV_USB = 0x00000004  # MVS SDK 상수 fallback
+
     device_list = MV_CC_DEVICE_INFO_LIST()
-    MvCamera.MV_CC_EnumDevices(MV_GIGE_DEVICE, device_list)
+    # GigE + USB 동시 열거 — 기존 GigE 동작에 영향 없음
+    MvCamera.MV_CC_EnumDevices(MV_GIGE_DEVICE | _MV_USB, device_list)
     infos: list[str] = []
     for i in range(device_list.nDeviceNum):
         try:
             st = cast(device_list.pDeviceInfo[i], POINTER(MV_CC_DEVICE_INFO)).contents
-            gi = st.SpecialInfo.stGigEInfo
-            ip = gi.nCurrentIp
-            ip_str = f"{(ip>>24)&0xFF}.{(ip>>16)&0xFF}.{(ip>>8)&0xFF}.{ip&0xFF}"
-            sn = bytes(gi.chSerialNumber).rstrip(b"\x00").decode(errors="replace")
-            model = bytes(gi.chModelName).rstrip(b"\x00").decode(errors="replace")
+            ttype = st.nTLayerType
+            if ttype == 0x00000001:  # MV_GIGE_DEVICE
+                gi = st.SpecialInfo.stGigEInfo
+                ip = gi.nCurrentIp
+                ip_str = f"{(ip>>24)&0xFF}.{(ip>>16)&0xFF}.{(ip>>8)&0xFF}.{ip&0xFF}"
+                sn = bytes(gi.chSerialNumber).rstrip(b"\x00").decode(errors="replace")
+                model = bytes(gi.chModelName).rstrip(b"\x00").decode(errors="replace")
+                infos.append(f"[{i}] [GigE] {model}  IP={ip_str}  SN={sn}")
+            elif ttype == 0x00000004:  # MV_USB_DEVICE
+                try:
+                    ui = st.SpecialInfo.stUsb3VInfo
+                    sn = bytes(ui.chSerialNumber).rstrip(b"\x00").decode(errors="replace")
+                    model = bytes(ui.chModelName).rstrip(b"\x00").decode(errors="replace")
+                    infos.append(f"[{i}] [USB] {model}  SN={sn}")
+                except Exception:
+                    infos.append(f"[{i}] [USB] (정보 읽기 실패)")
+            else:
+                infos.append(f"[{i}] [TL={ttype:#010x}]")
         except Exception:
-            ip_str, sn, model = "?", "?", "?"
-        infos.append(f"[{i}] {model}  IP={ip_str}  SN={sn}")
+            infos.append(f"[{i}] (정보 읽기 실패)")
     return infos if infos else ["카메라를 찾을 수 없습니다. 연결/드라이버 확인 필요."]
 
 
 class HikrobotCamera:
     """
-    HIKROBOT GigE 카메라 래퍼.
+    HIKROBOT 카메라 래퍼 (GigE / USB3.0 공용).
 
     Parameters
     ----------
-    device_index : 카메라 인덱스 (0 = 첫 번째 검색된 카메라)
+    device_index : 카메라 인덱스 (0 = 첫 번째 검색된 카메라, list_devices() 순서)
     exposure_us  : 노출 시간 (마이크로초)
     gain_db      : 게인 (dB)
     """
@@ -549,10 +567,15 @@ class HikrobotCamera:
             MvCamera, MV_CC_DEVICE_INFO_LIST, MV_CC_DEVICE_INFO,
             MV_GIGE_DEVICE, MV_ACCESS_Exclusive,
         )
+        try:
+            from MvCameraControl_class import MV_USB_DEVICE as _mv_usb  # type: ignore
+        except ImportError:
+            _mv_usb = 0x00000004  # MVS SDK 상수 fallback
         self._MvCamera = MvCamera
         self._MV_CC_DEVICE_INFO_LIST = MV_CC_DEVICE_INFO_LIST
         self._MV_CC_DEVICE_INFO = MV_CC_DEVICE_INFO
         self._MV_GIGE_DEVICE = MV_GIGE_DEVICE
+        self._MV_USB_DEVICE = _mv_usb
         self._MV_ACCESS_Exclusive = MV_ACCESS_Exclusive
 
         self._cam: Optional[MvCamera] = None
@@ -567,12 +590,15 @@ class HikrobotCamera:
         self._MV_FRAME_OUT = MV_FRAME_OUT
 
         device_list = self._MV_CC_DEVICE_INFO_LIST()
-        ret = self._MvCamera.MV_CC_EnumDevices(self._MV_GIGE_DEVICE, device_list)
+        # GigE + USB 동시 열거 — USB 미연결이어도 GigE 동작에 영향 없음
+        ret = self._MvCamera.MV_CC_EnumDevices(
+            self._MV_GIGE_DEVICE | self._MV_USB_DEVICE, device_list
+        )
         self._check(ret, "MV_CC_EnumDevices")
 
         n = device_list.nDeviceNum
         if n == 0:
-            raise RuntimeError("GigE 카메라를 찾을 수 없습니다. 케이블/드라이버 확인.")
+            raise RuntimeError("GigE/USB 카메라를 찾을 수 없습니다. 케이블/드라이버 확인.")
         if self._device_index >= n:
             raise RuntimeError(f"device_index={self._device_index} 초과 (발견={n})")
 
