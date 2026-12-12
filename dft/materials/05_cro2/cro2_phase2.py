@@ -1,0 +1,399 @@
+r"""CrO2 프로젝트 2단계 — TiO2(001)·(100) 기판 위 두께별 CrO2 슬랩.
+
+## 무엇을 보나
+
+기판 TiO2 몇 층 + CrO2 n층 + 진공. 두께 n을 바꿔 가며
+- 층별 Cr 자기 모멘트 (계면·표면에서 2 uB/Cr가 유지되나)
+- 층별 E_F 스핀 분극 (얇은 막·계면에서도 반금속이 유지되나)
+- 층별 Cr d 전자 수(Lowdin) -> 계면/표면 Cr 원자가가 4+에서 벗어나나
+- 계면 Ti 모멘트 (Ti3+ 생김 = 전하 이동)
+
+## 구조 만드는 법
+
+TiO2(DFT 이완 격자, 1단계 tio2_relax) 슬랩을 ase.build.surface로 (n_sub + n) 단위 셀 두께로
+만든 뒤, 위쪽 n 셀의 Ti를 Cr로 바꾸고 그 부분의 법선 방향 간격만 1단계 '완전 정합 변형 CrO2'
+(strain_<면>_f100)의 법선 격자 비율로 줄인다. 그래서 루틸 격자가 계면에서 끊김 없이 이어진다
+(cation 자리 정렬 = 정합 에피). 면내 격자는 TiO2 그대로(완전 정합).
+- (001): 법선 = c. 셀 하나 = 2.96 A, 원자 6개 (Cr 층 2개).
+- (100): 법선 = a. 셀 하나 = 4.64 A, 원자 6개 (Cr 층 2개).
+아래쪽 기판 2셀은 고정(벌크 역할), 나머지 원자는 이완. 진공 16 A + 쌍극자 보정(비대칭 슬랩).
+
+## 끊김 복구
+
+relax가 중간에 끊기면 다시 실행할 때 마지막 이온 단계 구조에서 이어서 이완한다.
+작업 폴더에 summary.json이 있으면 끝난 것.
+
+Run (WSL dft env):
+    python cro2_phase2.py              # 남은 작업 전부
+    python cro2_phase2.py --dry-run    # 구조·입력만 만들고 원자 수·층 정보 출력
+    python cro2_phase2.py --only s001_n2
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime as dt
+import html
+import json
+import os
+import re
+import shlex
+import sys
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt
+import numpy as np
+from ase import Atoms
+from ase.build import surface
+from ase.constraints import FixAtoms
+from ase.io import read
+from ase.io.espresso import write_espresso_in
+
+HERE = Path(__file__).resolve().parent
+DFT_ROOT = HERE.parents[1]
+for p in (str(DFT_ROOT), str(HERE)):
+    if p not in sys.path:
+        sys.path.insert(0, p)
+
+from qe_lab.paths import PSEUDO_DIR, pw_command, scratch_dir  # noqa: E402
+from qe_lab.pseudos import pseudopotentials  # noqa: E402
+from qe_lab.publish import print_links, publish_and_get_links  # noqa: E402
+from cro2_electronic import parse_scf  # noqa: E402
+from cro2_phase01 import fermi, nprocs_now, run, rutile  # noqa: E402  (OMP_NUM_THREADS=1도 여기서 설정)
+
+ECUTWFC, ECUTRHO = 50.0, 400.0      # 슬랩은 응력 계산이 없어 01단계(50/400)로 충분
+VACUUM = 16.0
+N_SUB = {"001": 4, "100": 3}        # 기판 셀 수 (001: 11.8 A, 100: 13.9 A)
+N_FIX = 2                           # 아래쪽 고정 셀 수
+KPTS = {"001": (6, 6, 1), "100": (6, 8, 1)}       # 면내 (a,a) / (b,c) = (4.64, 2.96)
+KPTS_DOS = {"001": (10, 10, 1), "100": (10, 14, 1)}
+# 12/12: s001_n1 이완이 18시간 넘게 걸림(SCF 1회 60초 x 약 1100회) -> 이완만 성긴 k, 느슨한 conv_thr. 최종 scf·DOS는 그대로.
+KPTS_RELAX = {"001": (4, 4, 1), "100": (4, 6, 1)}
+JOBS = [("001", 1), ("100", 1), ("001", 2), ("100", 2), ("001", 3), ("100", 3),
+        ("001", 4), ("100", 4), ("001", 6)]
+P01 = HERE / "phase01"
+OUT_ROOT = HERE / "phase2"
+DRY = False
+
+
+def load_p01(name: str) -> dict:
+    p = P01 / name / "summary.json"
+    if not p.exists():
+        raise FileNotFoundError(f"1단계 결과 없음: {p}")
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+# ---------------------------------------------------------------------------
+# 구조
+# ---------------------------------------------------------------------------
+
+def build_slab(face: str, n_film: int) -> tuple[Atoms, dict]:
+    t = load_p01("tio2_relax")["lattice"]
+    try:
+        s = load_p01(f"strain_{face}_f100")["lattice"]
+    except FileNotFoundError:
+        if not DRY:
+            raise
+        # dry-run 전용 임시값 (12/11 성긴 시험: (100) 법선 −3.7%, (001)은 비슷하게 가정)
+        s = {"c": t["c"] * 0.965, "a": t["a"] * 0.922}
+    bulk = rutile("Ti", t["a"], t["a"], t["c"], t["u"], 0.0)
+    idx = (0, 0, 1) if face == "001" else (1, 0, 0)
+    n_tot = N_SUB[face] + n_film
+    slab = surface(bulk, idx, n_tot, vacuum=None, periodic=True)
+    period = t["c"] if face == "001" else t["a"]       # TiO2 법선 주기 (격자 상수 그대로)
+    film_period = s["c"] if face == "001" else s["a"]
+    ratio = film_period / period
+    z = slab.positions[:, 2].copy()
+    # 단위 셀 번호 (경계 원자가 반올림으로 흔들리지 않게 작은 여유)
+    cell_id = np.floor((z + 1e-3) / period + 1e-6).astype(int)
+    cell_id = np.clip(cell_id, 0, n_tot - 1)
+    z_cut = N_SUB[face] * period
+    syms = slab.get_chemical_symbols()
+    newz = z.copy()
+    for i in range(len(slab)):
+        if cell_id[i] >= N_SUB[face]:
+            if syms[i] == "Ti":
+                syms[i] = "Cr"
+            newz[i] = z_cut + (z[i] - z_cut) * ratio
+    slab.set_chemical_symbols(syms)
+    slab.positions[:, 2] = newz
+    slab.positions[:, 2] -= newz.min() - 1.0
+    top = slab.positions[:, 2].max()
+    cell = slab.cell.array.copy()
+    cell[2] = [0, 0, top + VACUUM]
+    slab.set_cell(cell, scale_atoms=False)
+    slab.set_constraint(FixAtoms(indices=[i for i in range(len(slab)) if cell_id[i] < N_FIX]))
+    slab.set_initial_magnetic_moments([2.0 if s_ == "Cr" else 0.0 for s_ in syms])
+    info = {"face": face, "n_film": n_film, "n_sub": N_SUB[face], "n_atoms": len(slab),
+            "tio2_period": float(period), "film_period": float(film_period),
+            "inplane": [float(np.linalg.norm(cell[0])), float(np.linalg.norm(cell[1]))],
+            "cell_ids": cell_id.tolist(), "top_z": float(top), "Lz": float(cell[2, 2])}
+    return slab, info
+
+
+def cation_layers(at: Atoms, tol: float = 0.5) -> list[list[int]]:
+    """금속(Ti/Cr) 원자를 z로 묶어 층 목록(아래→위)."""
+    idx = [i for i, s in enumerate(at.get_chemical_symbols()) if s in ("Ti", "Cr")]
+    idx.sort(key=lambda i: at.positions[i, 2])
+    layers: list[list[int]] = []
+    for i in idx:
+        if layers and abs(at.positions[i, 2] - at.positions[layers[-1][-1], 2]) < tol:
+            layers[-1].append(i)
+        else:
+            layers.append([i])
+    return layers
+
+
+# ---------------------------------------------------------------------------
+# QE
+# ---------------------------------------------------------------------------
+
+def write_pw(at: Atoms, d: Path, calc: str, prefix: str, outdir: Path, kpts, info: dict) -> None:
+    d.mkdir(parents=True, exist_ok=True)
+    emaxpos = min(0.98, (info["top_z"] + 0.5 * VACUUM) / info["Lz"])
+    system = {"ecutwfc": ECUTWFC, "ecutrho": ECUTRHO, "nspin": 2, "occupations": "smearing",
+              "smearing": "mv", "degauss": 0.01, "edir": 3, "emaxpos": emaxpos,
+              "eopreg": 0.05, "eamp": 0.0}
+    control = {"calculation": calc, "prefix": prefix, "outdir": str(outdir),
+               "pseudo_dir": str(PSEUDO_DIR), "verbosity": "high", "tprnfor": True,
+               "tefield": True, "dipfield": True,
+               "disk_io": "low" if calc == "relax" else "medium"}
+    data = {"control": control, "system": system,
+            "electrons": {"conv_thr": (2e-6 if calc == "relax" else 1e-7) * max(1, len(at) / 6), "mixing_beta": 0.15,
+                          "mixing_mode": "local-TF", "electron_maxstep": 300}}
+    if calc == "relax":
+        control.update({"etot_conv_thr": 1e-4, "forc_conv_thr": 1e-3, "nstep": 200})
+        data["ions"] = {"ion_dynamics": "bfgs"}
+    with (d / "espresso.pwi").open("w", encoding="utf-8") as fh:
+        write_espresso_in(fh, at, input_data=data,
+                          pseudopotentials=pseudopotentials(at.get_chemical_symbols()),
+                          kpts=kpts, koffset=(0, 0, 0))
+
+
+def pw(directory: Path) -> str:
+    n = nprocs_now()
+    cmd = shlex.split(pw_command(n)) + (["-nk", str(n)] if n > 1 else []) + ["-in", "espresso.pwi"]
+    run(cmd, directory, directory / "espresso.pwo")
+    return (directory / "espresso.pwo").read_text(encoding="utf-8", errors="replace")
+
+
+def resume_geometry(pwo: Path, start: Atoms) -> Atoms:
+    """끊긴 relax의 마지막 완료 이온 단계 구조. 읽을 수 없으면 시작 구조."""
+    if not pwo.exists():
+        return start
+    try:
+        txt = pwo.read_text(encoding="utf-8", errors="replace")
+        if txt.count("ATOMIC_POSITIONS") == 0:
+            return start
+        at = read(str(pwo), format="espresso-out", index=-1)
+        at.set_constraint(start.constraints)
+        at.set_initial_magnetic_moments(start.get_initial_magnetic_moments())
+        print(f"  이어서 이완: {pwo} 마지막 구조", flush=True)
+        return at
+    except Exception as e:  # noqa: BLE001
+        print(f"  이전 구조 못 읽음({e}) -> 처음부터", flush=True)
+        return start
+
+
+# ---------------------------------------------------------------------------
+# 분석
+# ---------------------------------------------------------------------------
+
+def parse_lowdin(projout: str, nat: int) -> dict[int, dict]:
+    """projwfc 'Lowdin Charges' (스핀 편극): 원자별 total, d, polarization."""
+    res: dict[int, dict] = {}
+    blk = projout.split("Lowdin Charges:")
+    if len(blk) < 2:
+        return res
+    for m in re.finditer(r"Atom #\s*(\d+): total charge =\s*([\d.]+),.*?d =\s*([\d.]+)", blk[-1]):
+        res[int(m.group(1)) - 1] = {"q_total": float(m.group(2)), "q_d": float(m.group(3))}
+    return res
+
+
+def atom_dos_at_ef(dd: Path, prefix: str, ef: float, nat: int) -> dict[int, tuple[float, float]]:
+    """원자별 (up, dn) PDOS(모든 궤도 합)의 E_F 값 (±0.05 eV 평균)."""
+    out: dict[int, tuple[float, float]] = {}
+    for f in dd.glob(f"{prefix}.pdos_atm#*"):
+        m = re.search(r"atm#(\d+)\(", f.name)
+        if not m:
+            continue
+        i = int(m.group(1)) - 1
+        d = np.loadtxt(f)
+        w = np.abs(d[:, 0] - ef) < 0.05
+        up = float(d[w, 1].mean()) if w.any() else 0.0
+        dn = float(d[w, 2].mean()) if w.any() else 0.0
+        u0, d0 = out.get(i, (0.0, 0.0))
+        out[i] = (u0 + up, d0 + dn)
+    return out
+
+
+def analyze(at: Atoms, scf: dict, dd: Path, prefix: str, ef: float, lowdin: dict) -> dict:
+    syms = at.get_chemical_symbols()
+    mags = scf.get("site_mags") or [0.0] * len(at)
+    dos = atom_dos_at_ef(dd, prefix, ef, len(at))
+    layers = cation_layers(at)
+    rows = []
+    for li, L in enumerate(layers):
+        el = syms[L[0]]
+        zc = float(np.mean(at.positions[L, 2]))
+        # 같은 층 근처 O(±1 A)도 그 층 DOS에 더한다
+        oz = [i for i, s in enumerate(syms) if s == "O" and abs(at.positions[i, 2] - zc) < 1.0]
+        up = sum(dos.get(i, (0, 0))[0] for i in L + oz)
+        dn = sum(dos.get(i, (0, 0))[1] for i in L + oz)
+        rows.append({"layer": li, "element": el, "z": zc, "atoms": L,
+                     "mag_per_cation": float(np.mean([mags[i] for i in L])) if mags else None,
+                     "q_d_per_cation": float(np.mean([lowdin[i]["q_d"] for i in L])) if all(i in lowdin for i in L) else None,
+                     "dos_up_ef": up, "dos_dn_ef": dn,
+                     "P_layer": (up - dn) / (up + dn) if up + dn > 1e-6 else None})
+    cr = [r for r in rows if r["element"] == "Cr"]
+    fu = sum(r["dos_up_ef"] for r in cr)
+    fd = sum(r["dos_dn_ef"] for r in cr)
+    return {"layers": rows,
+            "film_P": (fu - fd) / (fu + fd) if fu + fd > 1e-6 else None,
+            "film_dos_up_ef": fu, "film_dos_dn_ef": fd,
+            "total_mag": scf.get("total_mag"), "abs_mag": scf.get("abs_mag")}
+
+
+def plot_layers(res: dict, path: Path, title: str) -> None:
+    L = res["layers"]
+    x = [r["layer"] for r in L]
+    col = ["#b8332a" if r["element"] == "Cr" else "#888" for r in L]
+    fig, (a1, a2) = plt.subplots(1, 2, figsize=(10, 4))
+    a1.bar(x, [r["mag_per_cation"] or 0 for r in L], color=col)
+    a1.axhline(2.0, color="k", ls="--", lw=0.8)
+    a1.set_xlabel("cation layer (bottom = substrate)")
+    a1.set_ylabel("moment per cation (uB)")
+    a1.set_title("layer moments (red = Cr, grey = Ti)")
+    a2.bar(x, [r["P_layer"] if r["P_layer"] is not None else 0 for r in L], color=col)
+    a2.axhline(1.0, color="k", ls="--", lw=0.8)
+    a2.set_ylim(-1.05, 1.05)
+    a2.set_xlabel("cation layer")
+    a2.set_ylabel("spin polarization at E_F")
+    a2.set_title("layer-resolved P(E_F)")
+    fig.suptitle(title)
+    fig.tight_layout()
+    fig.savefig(path, dpi=130)
+    plt.close(fig)
+
+
+def write_report(out: Path, r: dict, title: str) -> None:
+    res = r["result"]
+    def f(v, nd):
+        return "—" if v is None else f"{v:.{nd}f}"
+
+    rows = "".join(
+        f"<tr><td>{x['layer']}</td><td>{x['element']}</td><td>{x['z']:.2f}</td>"
+        f"<td>{f(x['mag_per_cation'], 2)}</td><td>{f(x['q_d_per_cation'], 2)}</td>"
+        f"<td>{x['dos_up_ef']:.3f}</td><td>{x['dos_dn_ef']:.3f}</td><td>{f(x['P_layer'], 3)}</td></tr>"
+        for x in res["layers"])
+    fp = res.get("film_P")
+    hm = fp is not None and fp > 0.95
+    s = r["structure"]
+    doc = f"""<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>{html.escape(title)}</title>
+<style>body{{font-family:'Malgun Gothic',sans-serif;max-width:960px;margin:2em auto;line-height:1.6;color:#222}}
+th,td{{padding:3px 9px;text-align:right}}th{{background:#f3f1ec}}table{{border-collapse:collapse}}tr{{border-bottom:1px solid #ddd}}
+.v{{font-weight:bold;font-size:1.1em}}</style></head><body>
+<h1>{html.escape(title)}</h1>
+<p>TiO2({s['face']}) 기판 {s['n_sub']}셀(아래 {N_FIX}셀 고정) 위에 CrO2 {s['n_film']}셀(Cr 층 {2*s['n_film']}개, 법선 두께 약
+{s['n_film']*s['film_period']:.1f} Å)을 완전 정합으로 올리고 원자 위치를 이완했다. 면내 격자 {s['inplane'][0]:.3f} × {s['inplane'][1]:.3f} Å,
+원자 {s['n_atoms']}개, 진공 {VACUUM:g} Å, 쌍극자 보정.</p>
+<p class="v">막(Cr 층 전체) E_F 스핀 분극 P = {'—' if fp is None else f'{fp:.3f}'} → 반금속 {'유지' if hm else '약화/깨짐'} (기준 P &gt; 0.95, 원자 투영 DOS라 벌크 1.000보다 조금 낮게 나올 수 있음).
+총 자화 {res.get('total_mag')} μB/셀.</p>
+<p><img src="layers.png" style="max-width:900px;width:100%"></p>
+<table><tr><th>층</th><th>원소</th><th>z (Å)</th><th>모멘트/양이온 (μB)</th><th>d 전자 수 (Löwdin)</th>
+<th>DOS↑(E_F)</th><th>DOS↓(E_F)</th><th>층 P</th></tr>{rows}</table>
+<p>읽는 법: Cr⁴⁺(d²)면 모멘트 약 2 μB(PBE 원자 구 안 값은 1.7~1.8 정도), 계면 Ti 모멘트가 0에서 벗어나면 Ti³⁺ 쪽 전하 이동.
+d 전자 수는 절대값보다 층 사이 차이(원자가 변화)를 본다. 층 DOS에는 같은 높이(±1 Å)의 O도 합쳤다.</p>
+<h2>계산 조건</h2><p>QE 7.5 PBE, U = 0, SSSP 1.3 efficiency, ecutwfc {ECUTWFC:g} / ecutrho {ECUTRHO:g} Ry,
+k {KPTS[s['face']]} (이완·scf) / {KPTS_DOS[s['face']]} (DOS), MV smearing 0.01 Ry, relax 힘 기준 1e-3 Ry/bohr.
+기판 격자 = TiO2 PBE 이완값(1단계 03), 막의 법선 간격 출발값 = 1단계 완전 정합 변형 CrO2. 생성 {dt.datetime.now():%Y-%m-%d %H:%M}.</p>
+</body></html>"""
+    (out / "report.html").write_text(doc, encoding="utf-8")
+
+
+# ---------------------------------------------------------------------------
+# 작업
+# ---------------------------------------------------------------------------
+
+def job(face: str, n: int, publish: bool) -> dict:
+    name = f"s{face}_n{n}"
+    out = OUT_ROOT / name
+    out.mkdir(parents=True, exist_ok=True)
+    prefix = f"p2_{name}"
+    sc = scratch_dir(prefix)
+    slab0, info = build_slab(face, n)
+    slab0.write(str(out / "initial.cif"))
+    at = resume_geometry(out / "relax" / "espresso.pwo", slab0)
+    if (out / "relax" / "espresso.pwo").exists():
+        (out / "relax" / "espresso.pwo").rename(out / "relax" / f"espresso.pwo.{dt.datetime.now():%m%d%H%M}")
+    write_pw(at, out / "relax", "relax", prefix, sc, KPTS_RELAX[face], info)
+    rpwo = pw(out / "relax")
+    if "End of BFGS Geometry Optimization" not in rpwo and "bfgs converged" not in rpwo:
+        print("  경고: BFGS 수렴 표시 없음 — 마지막 구조로 계속", flush=True)
+    fin = read(str(out / "relax" / "espresso.pwo"), format="espresso-out", index=-1)
+    fin.set_initial_magnetic_moments(slab0.get_initial_magnetic_moments())
+    fin.set_constraint(slab0.constraints)
+    fin.write(str(out / "relaxed.cif"))
+    write_pw(fin, out / "scf", "scf", prefix, sc, KPTS[face], info)
+    scf = parse_scf(pw(out / "scf"))
+    write_pw(fin, out / "nscf", "nscf", prefix, sc, KPTS_DOS[face], info)
+    ef = fermi(pw(out / "nscf")) or scf["efermi"]
+    dd = out / "dos"
+    dd.mkdir(parents=True, exist_ok=True)
+    (dd / "projwfc.in").write_text(
+        f"&PROJWFC\n  prefix='{prefix}'\n  outdir='{sc}'\n  filpdos='{dd / prefix}'\n"
+        f"  Emin=-10.0, Emax=8.0, DeltaE=0.02\n  degauss=0.01, ngauss=0\n/\n", encoding="utf-8")
+    nn = nprocs_now()
+    run(shlex.split(pw_command(nn, binary="projwfc.x")) + ["-in", "projwfc.in"], dd, dd / "projwfc.out")
+    lowdin = parse_lowdin((dd / "projwfc.out").read_text(encoding="utf-8", errors="replace"), len(fin))
+    res = analyze(fin, scf, dd, prefix, ef, lowdin)
+    title = f"TiO2({face}) 위 CrO2 {n}셀 슬랩 (U = 0)"
+    plot_layers(res, out / "layers.png", title)
+    r = {"job": name, "structure": {k: v for k, v in info.items() if k != "cell_ids"},
+         "scf": scf, "efermi_nscf": ef, "result": res}
+    (out / "summary.json").write_text(json.dumps(r, ensure_ascii=False, indent=2), encoding="utf-8")
+    write_report(out, r, title)
+    # 큰 PDOS 원자별 파일은 발행·저장소에 다 둘 필요 없음 -> 남겨 두되 발행 폴더 크기는 작음(수 MB)
+    if publish:
+        links = publish_and_get_links("CrO2", f"06_slab_TiO2-{face}_n{n}_u0", out, title)
+        print_links(links)
+    return r
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--only")
+    ap.add_argument("--dry-run", action="store_true")
+    args = ap.parse_args()
+    global DRY
+    DRY = args.dry_run
+    for face, n in JOBS:
+        name = f"s{face}_n{n}"
+        if args.only and name != args.only:
+            continue
+        if args.dry_run:
+            slab, info = build_slab(face, n)
+            layers = cation_layers(slab)
+            seq = "".join("C" if slab[L[0]].symbol == "Cr" else "T" for L in layers)
+            fixed = len(slab.constraints[0].index)
+            print(f"{name}: atoms={info['n_atoms']} fixed={fixed} layers={len(layers)} {seq} "
+                  f"inplane={info['inplane'][0]:.3f}x{info['inplane'][1]:.3f} Lz={info['Lz']:.1f} "
+                  f"ratio={info['film_period']/info['tio2_period']:.4f} "
+                  f"formula={slab.get_chemical_formula()}", flush=True)
+            d = OUT_ROOT / "_dryrun" / name
+            d.mkdir(parents=True, exist_ok=True)
+            slab.write(str(d / "initial.cif"))
+            write_pw(slab, d, "relax", "dry", Path("/tmp"), KPTS[face], info)
+            continue
+        if (OUT_ROOT / name / "summary.json").exists():
+            print(f"[skip] {name}", flush=True)
+            continue
+        print(f"[start] {name} {dt.datetime.now():%F %T} nprocs={nprocs_now()}", flush=True)
+        r = job(face, n, publish=True)
+        print(f"[done] {name} {dt.datetime.now():%F %T} film_P={r['result']['film_P']}", flush=True)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>DFT 이론 A to Z — NiO 편 (자기 슈퍼셀·AFM-II)</title>
+<style>
+  :root {
+    --ink: #17202a; --sub: #5b6670; --line: #dfe3e8; --box: #f4f7fb;
+    --accent: #2a5db0; --warn: #b5651d; --good: #1f7a4d; --code-bg: #eef1f5;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #fff; color: var(--ink);
+    font-family: "Malgun Gothic", "Segoe UI", -apple-system, sans-serif;
+    line-height: 1.75; font-size: 16px;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 40px 28px 120px; }
+  header.hero {
+    background: linear-gradient(135deg, #1b2a4a, #2a5db0);
+    color: #fff; padding: 56px 28px 44px;
+  }
+  header.hero .wrap { padding: 0; }
+  header.hero h1 { font-size: 30px; margin: 0 0 10px; }
+  header.hero p { font-size: 16px; color: #dbe6fb; max-width: 760px; margin: 0; }
+  nav.toc {
+    background: var(--box); border: 1px solid var(--line); border-radius: 12px;
+    padding: 20px 26px; margin: 32px 0 44px;
+  }
+  nav.toc h2 { font-size: 14px; letter-spacing: .06em; text-transform: uppercase;
+    color: var(--sub); margin: 0 0 12px; }
+  nav.toc ol { columns: 2; column-gap: 32px; margin: 0; padding-left: 20px; }
+  nav.toc li { margin-bottom: 6px; break-inside: avoid; }
+  nav.toc a { color: var(--accent); text-decoration: none; }
+  nav.toc a:hover { text-decoration: underline; }
+  section { margin: 56px 0; }
+  section h2 {
+    font-size: 24px; margin: 0 0 6px; padding-bottom: 10px;
+    border-bottom: 3px solid var(--accent); display: inline-block;
+  }
+  section .kicker { display: block; color: var(--sub); font-size: 13px;
+    letter-spacing: .08em; text-transform: uppercase; margin-bottom: 6px; }
+  h3 { font-size: 18px; margin: 28px 0 10px; color: #1b2a4a; }
+  p { margin: 12px 0; }
+  ul, ol.plain { margin: 10px 0; padding-left: 26px; }
+  li { margin: 6px 0; }
+  code, .mono { font-family: Consolas, "D2Coding", monospace; background: var(--code-bg);
+    padding: 1px 6px; border-radius: 4px; font-size: 0.92em; }
+  pre { font-family: Consolas, monospace; background: var(--code-bg); padding: 14px 16px;
+    border-radius: 8px; overflow-x: auto; font-size: 14px; line-height: 1.55; }
+  .box { background: var(--box); border-left: 5px solid var(--accent); border-radius: 6px;
+    padding: 16px 20px; margin: 18px 0; }
+  .box.tb { border-left-color: #7a3ab5; background: #f6f1fb; }
+  .box.tb .tag { color: #7a3ab5; font-weight: bold; }
+  .box.warn { border-left-color: var(--warn); background: #fdf3e9; }
+  .box.good { border-left-color: var(--good); background: #edf9f2; }
+  .box .tag { display: block; font-weight: bold; color: var(--accent); margin-bottom: 6px;
+    font-size: 13px; letter-spacing: .04em; text-transform: uppercase; }
+  table { border-collapse: collapse; width: 100%; margin: 18px 0; font-size: 14.5px; }
+  th, td { border: 1px solid var(--line); padding: 9px 12px; text-align: left; vertical-align: top; }
+  th { background: var(--box); }
+  .eq { text-align: center; font-size: 17px; margin: 16px 0; font-family: "Cambria Math", Cambria, serif; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } nav.toc ol { columns: 1; } }
+  footer { color: var(--sub); font-size: 13px; margin-top: 60px; padding-top: 20px;
+    border-top: 1px solid var(--line); }
+  .backtop { position: fixed; right: 20px; bottom: 20px; background: var(--accent); color: #fff;
+    border-radius: 999px; padding: 10px 16px; font-size: 13px; text-decoration: none;
+    box-shadow: 0 4px 14px rgba(0,0,0,.2); }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>DFT 이론 A to Z — NiO 편 (자기 슈퍼셀·AFM-II)</h1>
+    <p>Tight-binding은 알지만 DFT는 처음이라는 전제로 쓴 이론 노트입니다. Si·Cr₂O₃ 편의
+    모든 기초(기저·pseudopotential·XC·k-point·smearing·SCF·워크플로우·자성·DFT+U/Hubbard·
+    hp.x·밴드·DOS)를 포함하고, NiO가 새로 도입하는 <b>자기 슈퍼셀 구성법</b>(18장)까지
+    이 문서 하나로 완결됩니다.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+<nav class="toc">
+  <h2>목차</h2>
+  <ol>
+    <li><a href="#sec0">0. 큰 그림 — TB와 DFT는 무슨 관계인가</a></li>
+    <li><a href="#sec1">1. 왜 다전자 문제는 못 푸는가 — Hohenberg-Kohn 정리</a></li>
+    <li><a href="#sec2">2. Kohn-Sham 방정식 — "가짜 비상호작용계"로 바꿔치기</a></li>
+    <li><a href="#sec3">3. 기저(basis) — TB의 원자오비탈 vs DFT의 평면파</a></li>
+    <li><a href="#sec4">4. Pseudopotential — 왜 모든 전자를 다 계산하지 않는가</a></li>
+    <li><a href="#sec5">5. 교환-상관 범함수 — 유일하게 "모르는" 항, 그리고 그 대가</a></li>
+    <li><a href="#sec6">6. Brillouin Zone과 k-point — TB와 가장 닮은 부분</a></li>
+    <li><a href="#sec7">7. 금속과 절연체의 점유 — smearing</a></li>
+    <li><a href="#sec8">8. SCF 사이클 — 밀도가 스스로를 낳는 반복</a></li>
+    <li><a href="#sec9">9. 단위계 — Ry, eV, Bohr, Å</a></li>
+    <li><a href="#sec10">10. 계산 워크플로우 — scf → nscf/bands → dos/projwfc</a></li>
+    <li><a href="#sec11">11. 자성 — nspin, 반강자성과 대칭</a></li>
+    <li><a href="#sec12">12. 강상관 전자와 DFT+U — 사실은 Hubbard 모델이다</a></li>
+    <li><a href="#sec13">13. U를 어떻게 정할까 — linear-response(hp.x)</a></li>
+    <li><a href="#sec14">14. 밴드구조 읽는 법 — 직접갭 vs 간접갭</a></li>
+    <li><a href="#sec15">15. DOS와 PDOS — 상태밀도와 궤도 성격</a></li>
+    <li><a href="#sec16">16. 우리가 한 계산 ↔ 이론 매핑표</a></li>
+    <li><a href="#sec17">17. 미니 용어집</a></li>
+    <li><a href="#sec18"><b>18. 자기 슈퍼셀 구성 — 화학 단위胞 ≠ 자성 단위胞 (NEW)</b></a></li>
+  </ol>
+</nav>
+
+<section id="sec0">
+  <span class="kicker">Chapter 0</span>
+  <h2>큰 그림 — Tight-Binding과 DFT는 무슨 관계인가</h2>
+  <p>Tight-binding(TB)에서 우리가 하는 일을 다시 떠올려 보면:</p>
+  <ol class="plain">
+    <li>원자마다 오비탈을 몇 개 골라 <strong>기저</strong>로 삼는다.</li>
+    <li>onsite 에너지 <code>ε</code>와 hopping <code>t</code>를 <strong>손으로 정하거나</strong> 거리 함수로 가정한다.</li>
+    <li>k마다 <code>H(k)</code> 행렬을 만들고 대각화해서 <code>E<sub>n</sub>(k)</code>(밴드)를 얻는다.</li>
+  </ol>
+  <p>DFT도 마지막 단계는 원리적으로 동일합니다. 다른 점은 <strong>onsite 에너지와 hopping을
+  사람이 정하지 않고, 원자번호와 좌표만 주면 양자역학 법칙에서 "저절로" 계산된다</strong>는
+  것입니다. 그래서 DFT를 <em>ab initio</em>라고 부릅니다.</p>
+  <div class="box tb"><span class="tag">TB 배경지식 연결</span>
+  DFT로 밴드구조를 얻은 뒤 유효 hopping을 역산해 TB 모델을 만드는 경우가 흔합니다
+  (Wannier 함수 기법). <code>tight binding/cro_minimal</code>은 짐작으로 만든 playground였고,
+  DFT 작업이 그 짐작을 검증·대체할 진짜 숫자를 제공합니다.</div>
+</section>
+
+<section id="sec1">
+  <span class="kicker">Chapter 1</span>
+  <h2>왜 다전자 문제는 못 푸는가 — Hohenberg-Kohn 정리</h2>
+  <p>전자 <code>N</code>개의 파동함수 <code>Ψ(r₁,...,r_N)</code>는 3N차원 함수라 직접 못
+  다룹니다. Hohenberg-Kohn 정리 둘:</p>
+  <div class="box"><span class="tag">HK 정리 1</span> 바닥상태의 모든 물리량은 전자밀도
+  n(r) 하나(3차원 함수)의 범함수로 유일하게 결정된다.</div>
+  <div class="box"><span class="tag">HK 정리 2</span> 실제 바닥상태의 n(r)이 에너지
+  범함수 E[n]을 최소화한다(변분원리).</div>
+  <p>3N차원 문제를 3차원 문제로 줄여주는 게 DFT(밀도범함수이론)의 핵심입니다. 다만 그
+  범함수의 정확한 형태는 알려주지 않으며, 이 미지수가 5장의 교환-상관 범함수입니다.</p>
+</section>
+
+<section id="sec2">
+  <span class="kicker">Chapter 2</span>
+  <h2>Kohn-Sham 방정식 — "가짜 비상호작용계"로 바꿔치기</h2>
+  <p>Kohn-Sham: 상호작용하는 N전자를, 같은 밀도 n(r)을 주는 비상호작용 가짜 전자
+  N개+유효 퍼텐셜로 치환합니다:</p>
+  <div class="eq">[ −½∇² + V<sub>eff</sub>(r) ] ψ<sub>i</sub>(r) = ε<sub>i</sub> ψ<sub>i</sub>(r)</div>
+  <div class="eq">V<sub>eff</sub> = V<sub>ext</sub> + V<sub>Hartree</sub> + V<sub>xc</sub></div>
+  <p><code>n(r) = Σᵢ |ψᵢ(r)|²</code> (점유 오비탈 합).</p>
+  <div class="box tb"><span class="tag">TB 배경지식 연결</span> V_eff가 밀도 n(r)에
+  의존하고 n(r)은 다시 V_eff의 결과 — "자기 출력에 의존하는 self-consistent
+  tight-binding"으로 이해하면 됩니다. 이 순환이 8장의 SCF 사이클입니다.</div>
+</section>
+
+<section id="sec3">
+  <span class="kicker">Chapter 3</span>
+  <h2>기저(basis) — TB의 원자오비탈 vs DFT의 평면파</h2>
+  <div class="eq">ψ<sub>i</sub>(r) = Σ<sub>G</sub> c<sub>i,G</sub> e<sup>i(k+G)·r</sup></div>
+  <p>운동에너지 <code>½|k+G|²</code>가 <code>ecutwfc</code> 이하인 평면파만 남깁니다.</p>
+  <table>
+    <tr><th></th><th>Tight-binding (LCAO)</th><th>Plane-wave DFT</th></tr>
+    <tr><td>기저</td><td>원자마다 몇 개 오비탈</td><td>ecutwfc 이하 모든 평면파(수백~수천 개)</td></tr>
+    <tr><td>정확도 조절</td><td>손으로 오비탈 추가</td><td>ecutwfc↑ (수렴테스트로 확인)</td></tr>
+  </table>
+  <div class="box">Si=30 Ry, Cr₂O₃/NiO=50 Ry(O pseudo가 더 딱딱함) — SSSP가 검증한 값(4장).</div>
+</section>
+
+<section id="sec4">
+  <span class="kicker">Chapter 4</span>
+  <h2>Pseudopotential — 왜 모든 전자를 다 계산하지 않는가</h2>
+  <p>코어전자+핵을 매끈한 유효 퍼텐셜로 대체해 평면파 개수를 줄입니다.</p>
+  <table>
+    <tr><th>종류</th><th>특징</th><th>ecutwfc</th><th>ecutrho</th></tr>
+    <tr><td>Norm-conserving</td><td>정직하지만 딱딱함</td><td>큼</td><td>4×ecutwfc</td></tr>
+    <tr><td>Ultrasoft</td><td>부드러움 (Ni가 이 경우)</td><td>작음</td><td>8~12×ecutwfc</td></tr>
+    <tr><td>PAW</td><td>US+정확도 보정 (O가 이 경우)</td><td>작음</td><td>8~12×ecutwfc</td></tr>
+  </table>
+  <p><strong>SSSP</strong> 라이브러리가 원소별 검증된 pseudo+cutoff를 제공합니다
+  (<code>qe_lab/pseudos.py</code>). NiO: Ni(ecutwfc 45)+O(50) → 최댓값 50 Ry 채택.</p>
+</section>
+
+<section id="sec5">
+  <span class="kicker">Chapter 5</span>
+  <h2>교환-상관 범함수 — 유일하게 "모르는" 항, 그리고 그 대가</h2>
+  <table>
+    <tr><th>계층</th><th>아이디어</th><th>정확도</th><th>비용</th></tr>
+    <tr><td>LDA</td><td>국소 밀도만</td><td>낮음</td><td>낮음</td></tr>
+    <tr><td>GGA (PBE, 우리가 씀)</td><td>밀도+기울기</td><td>중간</td><td>낮음</td></tr>
+    <tr><td>Hybrid (HSE 등)</td><td>정확한 교환 일부 혼합</td><td>좋음</td><td>매우 비쌈</td></tr>
+  </table>
+  <div class="box warn"><span class="tag">근본적 한계</span> PBE는 self-interaction error로
+  밴드갭을 과소평가합니다. Cr₂O₃도 그랬고(U=0일 때 1.6 eV, 실험 3.4), NiO도 U=5.3 eV에서
+  갭 3.10 eV로 실험(≈4.0~4.3 eV)보다 다소 작습니다 (12장에서 원인 후보 논의). — 처음엔
+  이 값이 0.88 eV로 훨씬 더 작게 나왔었는데, 그건 XC 근사의 한계가 아니라 HUBBARD 카드
+  버그(양쪽 Ni 부격자 중 하나에 U가 안 걸림) 때문이었다. 버그를 고치고 나니 3.10 eV로
+  껑충 뛰었다 — 남은 차이는 진짜 방법론의 한계로 봐야 한다.</div>
+</section>
+
+<section id="sec6">
+  <span class="kicker">Chapter 6</span>
+  <h2>Brillouin Zone과 k-point — TB와 가장 닮은 부분</h2>
+  <p>TB의 <code>H(k)</code> 대각화와 동일한 개념. DFT는 총에너지·밀도를 위해 BZ 전체를
+  <strong>적분</strong>해야 해서 Monkhorst-Pack 격자로 이산화합니다.</p>
+  <div class="box tb"><span class="tag">TB 배경지식 연결</span> 셀이 작을수록 역격자(BZ)가
+  커서 k-점을 촘촘히 잡아야 합니다. NiO 자기 단위胞(4원자, rhombohedral)는 Cr₂O₃(10원자)
+  보다 작아 상대적으로 촘촘한 k-격자가 필요할 수 있습니다.</div>
+</section>
+
+<section id="sec7">
+  <span class="kicker">Chapter 7</span>
+  <h2>금속과 절연체의 점유 — smearing</h2>
+  <p>절연체는 <code>occupations='fixed'</code>(정수 점유), 금속인지 불확실할 땐
+  <code>smearing</code>이 안전한 기본값입니다. NiO도 Si·Cr₂O₃처럼 smearing(mv,
+  degauss=0.01)을 썼습니다 — 그 대가로 SCF 단계는 정확한 갭 대신 Fermi 에너지를 줍니다.</p>
+</section>
+
+<section id="sec8">
+  <span class="kicker">Chapter 8</span>
+  <h2>SCF 사이클 — 밀도가 스스로를 낳는 반복</h2>
+  <ol class="plain">
+    <li>밀도 추측(n₀) → V_eff 구성 → Kohn-Sham 풀어 새 ψᵢ</li>
+    <li>새 밀도 n₁ 계산 → n₀,n₁ mixing(<code>mixing_beta</code>) → 반복</li>
+    <li>총에너지 변화 &lt; <code>conv_thr</code>이면 종료</li>
+  </ol>
+  <div class="box tb"><span class="tag">TB 배경지식 연결</span> TB는 H(k)를 한 번만
+  대각화하면 끝이지만, DFT는 수렴할 때까지 반복합니다. NiO도 Cr₂O₃처럼 자성 산화물이라
+  <code>mixing_beta=0.3</code>(낮춤)으로 안정화했습니다 — 15 iterations에 수렴.</div>
+</section>
+
+<section id="sec9">
+  <span class="kicker">Chapter 9</span>
+  <h2>단위계 — Ry, eV, Bohr, Å</h2>
+  <table>
+    <tr><th>환산</th><th>값</th></tr>
+    <tr><td>1 Ry</td><td>13.6057 eV</td></tr>
+    <tr><td>1 Ha</td><td>2 Ry = 27.211 eV</td></tr>
+    <tr><td>1 Bohr</td><td>0.52918 Å</td></tr>
+  </table>
+  <div class="box warn">총에너지 절대값은 pseudopotential마다 기준이 달라 비교 불가 —
+  의미 있는 건 항상 <b>차이</b>입니다.</div>
+</section>
+
+<section id="sec10">
+  <span class="kicker">Chapter 10</span>
+  <h2>계산 워크플로우 — scf → nscf/bands → dos/projwfc</h2>
+  <table>
+    <tr><th>단계</th><th>무엇을 하나</th></tr>
+    <tr><td><code>scf</code></td><td>전자밀도 자기일관 확정 (NiO는 지금 여기까지)</td></tr>
+    <tr><td><code>nscf</code></td><td>밀도 고정, 촘촘한 k-격자로 정밀 고유값 (DOS용)</td></tr>
+    <tr><td><code>bands</code></td><td>밀도 고정, 고대칭 경로 위 고유값</td></tr>
+    <tr><td><code>dos.x</code>/<code>projwfc.x</code></td><td>DOS / 궤도별 PDOS</td></tr>
+  </table>
+</section>
+
+<section id="sec11">
+  <span class="kicker">Chapter 11</span>
+  <h2>자성 — nspin, 반강자성과 대칭</h2>
+  <p><code>nspin=2</code>로 업/다운 밀도를 따로 풉니다. Cr₂O₃는 결정 구조 자체에 이미
+  여러 Cr 자리가 있어 그중 일부에 반대 스핀을 줬지만, <b>NiO는 화학적으로 Ni 자리가
+  전부 동등</b>해서 이 방법이 안 통합니다 — 18장에서 다루는 자기 슈퍼셀이 필요한 이유입니다.</p>
+  <div class="box warn"><span class="tag">헷갈리기 쉬운 점</span> 강자성은 스핀 밴드가
+  갈라지지만 반강자성은 부격자 교환대칭 때문에 spin up/down이 겹칩니다(Cr₂O₃에서 확인).
+  자성의 흔적은 스핀 분리가 아니라 국소 모멘트로 나타납니다 — NiO는 1.80 μB/Ni
+  (spin-only 2.0보다 작음, O와의 공유결합성 때문 — 실험값 1.6~1.9 μB/Ni 중간과 일치).</div>
+</section>
+
+<section id="sec12">
+  <span class="kicker">Chapter 12</span>
+  <h2>강상관 전자와 DFT+U — 사실은 Hubbard 모델이다</h2>
+  <div class="eq">H<sub>Hubbard</sub> = − t Σ<sub>⟨i,j⟩,σ</sub> c<sub>iσ</sub><sup>†</sup>c<sub>jσ</sub>
+    + U Σ<sub>i</sub> n<sub>i↑</sub> n<sub>i↓</sub></div>
+  <p>첫 항=TB hopping, 둘째 항=같은 자리 업/다운 전자의 반발(U). <b>DFT+U = DFT가 만든
+  유효 orbital 위에 Hubbard U를 사후 추가</b>하는 것.</p>
+  <p>Ni²⁺(3d⁸)도 Cr³⁺(3d³)처럼 강상관 전자입니다. NiO 계산(U=5.3 eV)은 갭 3.10 eV로
+  실험(≈4.0~4.3 eV)에 다소 못 미칩니다 — Cr₂O₃(U=3.5→갭 3.17, 실험과 근접)와 비슷한
+  수준의 차이입니다.</p>
+  <div class="box warn"><span class="tag">버그 경보 — 첫 계산에서 실제로 발생한 실수</span>
+  처음 이 계산을 돌렸을 때 갭이 <b>0.88 eV</b>로 훨씬 작게 나왔다. 원인: Cr₂O₃ 코드를
+  복사하면서 HUBBARD 카드에 <code>U Ni-3d</code>만 넣고 <code>U Ni1-3d</code>(ASE가
+  자동 분리한 반대 스핀 Ni 부격자)를 빠뜨렸다 — Ni 원자 절반만 U가 걸리고 나머지 절반은
+  사실상 순수 PBE(U=0)로 계산된 것이다. <code>espresso.pwi</code>의
+  <code>ATOMIC_SPECIES</code>를 직접 열어보고서야 발견했다. 두 줄 다 넣게 고치자 갭이
+  0.88→3.10 eV로 뛰었다 — <b>"실험과 안 맞는다"고 성급히 물리적 해석을 하기 전에
+  입력 파일부터 확인해야 한다</b>는 교훈.</div>
+  <div class="box good"><span class="tag">U 스캔으로 규명 완료</span>
+  U=0,3,5.3,8 eV로 스캔한 결과:
+  <table style="margin:10px 0;">
+    <tr><th>U (eV)</th><th>밴드갭</th><th>|moment|/Ni</th></tr>
+    <tr><td>0</td><td>0.79 eV</td><td>1.52 μB</td></tr>
+    <tr><td>3</td><td>2.25 eV</td><td>1.72 μB</td></tr>
+    <tr><td>5.3</td><td>3.10 eV</td><td>1.80 μB (실험 1.6~1.9와 일치)</td></tr>
+    <tr><td>8</td><td>3.23 eV (거의 포화)</td><td>1.86 μB</td></tr>
+  </table>
+  <b>핵심 발견</b>: U를 5.3→8(거의 2배 가까이)까지 올려도 갭은 3.10→3.23 eV로 겨우
+  0.13 eV밖에 안 늘었다 — 뚜렷한 <b>포화(diminishing returns)</b>다. 반면 국소
+  모멘트는 U와 함께 계속 완만히 늘어 실험 범위(1.6~1.9 μB)를 U=5.3 근처에서 잘
+  통과한다. 즉 <b>"국소적인" 자기모멘트는 Ni-only DFT+U로 잘 잡히는데, "비국소적인"
+  밴드갭은 아무리 U를 올려도 실험에 못 미친다</b> — 이건 정확히 NiO가 문헌에서
+  <b>charge-transfer 절연체</b>(갭이 Ni 3d 온사이트 반발이 아니라 O 2p→Ni 3d
+  전하이동으로 결정됨, Zaanen-Sawatzky-Allen 분류)로 불리는 이유를 데이터로
+  확인한 것이다. Cr₂O₃(더 Mott-Hubbard적 성격, U=3.5로 실험과 잘 맞음)와의 대비가
+  선명하다. 다음 단계로는 O 2p에도 U를 거는 DFT+U+V, 또는 hybrid 범함수가 필요할
+  것으로 보인다.</div>
+</section>
+
+<section id="sec13">
+  <span class="kicker">Chapter 13</span>
+  <h2>U를 어떻게 정할까 — linear-response(hp.x)</h2>
+  <p>Cr₂O₃에서 hp.x(linear-response, U=χ₀⁻¹−χ⁻¹)로 U=6.4~6.6 eV를 스스로 도출했고,
+  실제 SCF/DOS/밴드에 넣어 자기일관성을 검증했습니다(U스캔 외삽값과 정밀 DOS값이
+  거의 정확히 일치). NiO도 문헌값(5.3 eV) 대신 hp.x로 자체 U를 구하는 게 다음 목표입니다.</p>
+</section>
+
+<section id="sec14">
+  <span class="kicker">Chapter 14</span>
+  <h2>밴드구조 읽는 법 — 직접갭 vs 간접갭</h2>
+  <ul>
+    <li><b>VBM</b>: 가장 위 점유 준위. <b>CBM</b>: 가장 아래 비점유 준위.</li>
+    <li>VBM·CBM이 같은 k → 직접갭, 다른 k → 간접갭</li>
+  </ul>
+  <p>NiO 밴드구조는 아직 안 그려봤습니다 — Cr₂O₃ 다음으로 진행할 단계.</p>
+</section>
+
+<section id="sec15">
+  <span class="kicker">Chapter 15</span>
+  <h2>DOS와 PDOS — 상태밀도와 궤도 성격</h2>
+  <p>DOS=밴드구조에서 k축을 없앤 히스토그램. PDOS=원자·궤도별 분해.</p>
+  <div class="box good"><span class="tag">실제 결과 — 궤도 수준 확인</span>
+  정밀 DOS 갭 = <b>3.40 eV</b>(U스캔 대략치 3.10보다 실험 4.0~4.3에 더 가까움 — Cr₂O₃에서도
+  본 "정밀 DOS 갭 &gt; 대략치" 패턴과 일치). PDOS 궤도 구성: <b>VBM은 O 2p 58%</b>(Ni와
+  상당히 섞임, 순수 O 아님), <b>CBM은 Ni 3d 88%</b>(뚜렷하게 Ni 지배). 가전자대는 혼성이
+  강한데 전도대는 훨씬 깨끗하다는 이 비대칭성이 12장에서 본 "갭 포화"의 궤도적 근거다 —
+  U(Ni 3d 온사이트 반발)만으로는 VBM의 O 2p 성분까지 밀어내기 어려워서 갭이 U를
+  올려도 한계에 부딪히는 것으로 보인다.</div>
+</section>
+
+<section id="sec16">
+  <span class="kicker">Chapter 16</span>
+  <h2>우리가 한 계산 ↔ 이론 매핑표</h2>
+  <table>
+    <tr><th>계산</th><th>등장한 이론 개념</th><th>확인한 결과</th></tr>
+    <tr><td>Si SCF</td><td>3장, 4장, 7장, 8장</td><td>E=−310.75 eV, 툴체인 검증</td></tr>
+    <tr><td>Cr₂O₃ SCF/U스캔/DOS/밴드/hp.x</td><td>11~15장, 18장 이전 전체</td>
+        <td>일관된 자기일관성 확인(U=6.58 eV 외삽·정밀값 일치)</td></tr>
+    <tr><td>NiO SCF (AFM-II+U, U=5.3)</td><td>18장(자기 슈퍼셀), 11장(자성), 12장(DFT+U)</td>
+        <td>net mag 0, |m|=1.80μB/Ni(실험과 일치), 갭=3.10eV(HUBBARD 카드 Ni1 누락
+        버그 수정 후)</td></tr>
+    <tr><td>NiO U 스캔 (U=0,3,5.3,8)</td><td>5장(XC 한계), 12장(U의 효과)</td>
+        <td>갭 0.79→3.23eV(U=8까지도 포화, 실험 4.0~4.3 미도달) — 모멘트는 실험과 잘
+        맞는데 갭만 못 맞음 → charge-transfer 절연체 성격 데이터로 확인</td></tr>
+    <tr><td>NiO DOS/PDOS (U=5.3)</td><td>10장(워크플로우), 15장(DOS/PDOS)</td>
+        <td>정밀 갭=3.40eV. VBM O2p 58%(혼성 강함) / CBM Ni3d 88%(뚜렷) — 비대칭
+        혼성이 갭 포화의 궤도적 근거</td></tr>
+  </table>
+</section>
+
+<section id="sec17">
+  <span class="kicker">Chapter 17</span>
+  <h2>미니 용어집</h2>
+  <table>
+    <tr><th>용어</th><th>한 줄 설명</th></tr>
+    <tr><td>DFT</td><td>전자밀도로 다전자 문제를 3차원 문제로 줄이는 이론</td></tr>
+    <tr><td>Kohn-Sham 방정식</td><td>상호작용계를 가짜 비상호작용계로 바꾼 1전자 방정식</td></tr>
+    <tr><td>ecutwfc/ecutrho</td><td>평면파 기저의 에너지 상한</td></tr>
+    <tr><td>Pseudopotential</td><td>코어전자+핵을 유효 퍼텐셜로 대체</td></tr>
+    <tr><td>PBE(GGA)</td><td>우리가 쓰는 XC 근사, 갭 과소평가 경향</td></tr>
+    <tr><td>k-point/BZ</td><td>주기결정 전자상태의 라벨과 그 고유 영역</td></tr>
+    <tr><td>Smearing</td><td>계단형 점유를 부드럽게 만들어 BZ 적분 안정화</td></tr>
+    <tr><td>SCF</td><td>밀도-퍼텐셜 순환을 수렴할 때까지 반복</td></tr>
+    <tr><td>nspin/AFM</td><td>스핀 분극 계산 / 이웃 자기모멘트가 반대인 배열</td></tr>
+    <tr><td>DFT+U</td><td>강상관 궤도에 Hubbard U 추가</td></tr>
+    <tr><td>hp.x</td><td>linear-response로 U를 이론적으로 산출</td></tr>
+    <tr><td>DOS/PDOS</td><td>에너지별 상태 개수 / 원자·궤도별 분해</td></tr>
+    <tr><td>자기 슈퍼셀</td><td>화학적으로 동등한 자리를 스핀만 다르게 배열하기 위해 키운 단위胞 (18장)</td></tr>
+  </table>
+</section>
+
+<section id="sec18">
+  <span class="kicker">Chapter 18 — NEW</span>
+  <h2>자기 슈퍼셀 구성 — 화학 단위胞 ≠ 자성 단위胞</h2>
+
+  <p>Cr₂O₃의 반강자성은 "공짜"였습니다 — corundum 결정구조 자체가 이미 원시셀 안에
+  Cr 자리를 4개 갖고 있어서, 그중 절반에 +스핀, 절반에 -스핀을 주기만 하면 됐습니다.</p>
+
+  <p><b>NiO(rocksalt)는 다릅니다.</b> rocksalt는 Ni이 만드는 FCC 부격자 하나뿐이라,
+  화학적 원시셀(1 Ni + 1 O, 2원자)에는애초에 "다른 스핀을 줄 자리"가 없습니다. 그런데도
+  실제 NiO의 바닥상태(<b>AFM-II</b>)는 (111) 결정면을 따라 스핀이 위-아래-위-아래로
+  번갈아 배열됩니다. 이걸 표현하려면 <b>화학 단위胞보다 큰, 스핀을 표현할 수 있는
+  "자성 단위胞"</b>를 직접 만들어야 합니다.</p>
+
+  <div class="box tb"><span class="tag">TB 배경지식 연결</span> TB에서 "unit cell을 키워서
+  더 복잡한 주기(예: dimerization, CDW)를 표현"해본 경험이 있다면 바로 같은 개념입니다
+  — <code>tight binding/graphene_bond_dimerization</code>도 화학적으로 동등한 자리를
+  결합 길이 교대로 구분하기 위해 셀을 키운 사례입니다. 여기서는 "결합 길이" 대신
+  "스핀 방향"을 교대시키는 것뿐, 원리는 같습니다.</div>
+
+  <h3>왜 2배인가 — 격자 수학으로 확인</h3>
+  <p>원시 rocksalt FCC 격자벡터 a₁,a₂,a₃(각각 다른 면심 방향)는 <b>[111] 방향으로
+  전부 동일하게 투영</b>됩니다. 그래서 정수 조합 <code>n₁a₁+n₂a₂+n₃a₃</code>가 도달하는
+  [111]상의 위치는 <code>(n₁+n₂+n₃)</code>에만 비례합니다 — 이게 곧 "몇 번째 (111) Ni
+  평면인가"입니다. AFM-II는 이 평면 번호가 짝수/홀수일 때 스핀이 다릅니다. 그러므로:</p>
+  <ul>
+    <li><b>같은 스핀 평면 안</b>에서 움직이는 벡터는 <code>n₁+n₂+n₃가 짝수</code>(0 포함)</li>
+    <li><b>다른 스핀 평면으로 넘어가는</b> 벡터는 <code>n₁+n₂+n₃가 홀수</code></li>
+  </ul>
+  <p>즉 "자성 대칭을 보존하는 격자벡터"만 모으면 원래 격자의 <b>절반 밀도</b>(지수 2
+  부분군)가 되고, 그 절반짜리 격자로 만든 셀이 바로 자성 단위胞입니다 — 원시셀의
+  정확히 2배 부피, 2 Ni + 2 O = 4원자.</p>
+
+  <h3>실제로 확인한 구성 (시행착오 포함 — 정직한 기록)</h3>
+  <table>
+    <tr><th>시도</th><th>변환</th><th>결과</th></tr>
+    <tr><td>1. 순진한 8원자 정육면체 conventional cell, Ni을 절반씩 나누기</td>
+        <td>-</td><td><b>실패</b> — Ni이 1:3으로 갈라짐(2:2 아님). 이 셀은 [111]
+        평면을 등간격으로 못 자름.</td></tr>
+    <tr><td>2. P=[[1,-1,0],[0,1,-1],[1,1,1]]</td><td>det=3</td>
+        <td><b>실패</b> — 의도와 달리 3배 슈퍼셀(Ni3O3). 세 번째 행(합=3, 홀수)이
+        스핀을 뒤집는 방향이라 자성 대칭에 안 맞음.</td></tr>
+    <tr><td>3. P=[[1,-1,0],[0,1,-1],[1,1,0]]</td><td>det=2</td>
+        <td><b>성공</b> — Ni2O2. 처음 두 행(합=0, 같은 평면 이동), 세 번째 행(합=2,
+        짝수, 두 평면 건너뛰어 같은 스핀). Ni [111] 투영값이 정확히 2개(0.0, 2.408)로
+        갈라짐 — 코드로 직접 좌표를 찍어 검증.</td></tr>
+  </table>
+  <div class="box good"><span class="tag">교훈</span> 자기 슈퍼셀은 "짐작으로 반씩
+  나누기"가 아니라 <b>이동벡터의 평면-번호 합이 짝수인지</b>를 명시적으로 확인해야
+  한다. 이 프로젝트에서는 실제로 3가지를 시도해보고 좌표를 찍어 검증한 뒤에야
+  올바른 구성을 확정했다 — 손으로 유도한 공식을 무작정 믿지 않고 실행해서 확인하는
+  방식이 여기서도 버그를 하나 예방했다.</div>
+
+  <p>최종 자기 단위胞: a=b≈2.949 Å, c≈5.107 Å, α≈73.2°, β=90°, γ=120°
+  (rhombohedral 계열). 코드: <code>materials/02_nio/run_nio.py</code>의
+  <code>build_nio()</code>/<code>set_afm2_moments()</code>.</p>
+</section>
+
+<footer>
+  <p>이 문서는 NiO 계산이 사용한 이론(과 Si·Cr₂O₃ 편 전체)을 모두 담은 자기완결
+  참고서입니다. 파라미터별 상세 해설은 <code>CONCEPTS.md</code>와 각 계산의
+  <code>parameters.html</code>을, NiO의 실행 결과 전체는
+  <code>final_report_NiO.html</code>을 참고하세요.</p>
+</footer>
+
+</div>
+<a class="backtop" href="#top">맨 위로</a>
+</body>
+</html>

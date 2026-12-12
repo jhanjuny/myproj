@@ -1,0 +1,56 @@
+&CONTROL
+   calculation      = 'nscf'
+   verbosity        = 'high'
+   tstress          = .true.
+   tprnfor          = .true.
+   outdir           = '/home/user_esc/dft_scratch/p01_cro2_u0_e'
+   prefix           = 'p01_cro2_u0_e'
+   disk_io          = 'medium'
+   pseudo_dir       = '/mnt/d/ml/projects/myproj/.claude/worktrees/dft-calculation-7227da/dft/pseudos/SSSP_efficiency'
+/
+&SYSTEM
+   nbnd             = 40
+   ecutwfc          = 60.0
+   ecutrho          = 480.0
+   occupations      = 'smearing'
+   degauss          = 0.01
+   smearing         = 'mv'
+   nspin            = 2
+   starting_magnetization(1) = 2.0
+   starting_magnetization(2) = 0.0
+   ntyp             = 2
+   nat              = 6
+   ibrav            = 0
+/
+&ELECTRONS
+   conv_thr         = 1e-09
+   mixing_beta      = 0.4
+/
+&IONS
+/
+&CELL
+/
+&FCP
+/
+&RISM
+/
+ATOMIC_SPECIES
+Cr  51.9961 cr_pbe_v1.5.uspp.F.UPF
+O  15.999 O.pbe-n-kjpaw_psl.0.1.UPF
+
+K_POINTS automatic
+14 14 20  0 0 0
+
+CELL_PARAMETERS angstrom
+4.44151543400000 0.00000000000000 0.00000000000000
+0.00000000000000 4.44151543400000 0.00000000000000
+0.00000000000000 0.00000000000000 2.91996014300000
+
+ATOMIC_POSITIONS angstrom
+Cr  0.0000000000 0.0000000000 0.0000000000  
+Cr  2.2207577170 2.2207577170 1.4599800716  
+O  1.3482653478 1.3482653478 0.0000000000  
+O  3.0932500863 3.0932500863 0.0000000000  
+O  0.8724923692 3.5690230649 1.4599800716  
+O  3.5690230649 0.8724923692 1.4599800716  
+

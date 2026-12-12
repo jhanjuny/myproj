@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>DFT 이론 A to Z — Cr2O3 편 (자성·DFT+U·밴드·DOS)</title>
+<style>
+  :root {
+    --ink: #17202a; --sub: #5b6670; --line: #dfe3e8; --box: #f4f7fb;
+    --accent: #2a5db0; --warn: #b5651d; --good: #1f7a4d; --code-bg: #eef1f5;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #fff; color: var(--ink);
+    font-family: "Malgun Gothic", "Segoe UI", -apple-system, sans-serif;
+    line-height: 1.75; font-size: 16px;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 40px 28px 120px; }
+  header.hero {
+    background: linear-gradient(135deg, #1b2a4a, #2a5db0);
+    color: #fff; padding: 56px 28px 44px;
+  }
+  header.hero .wrap { padding: 0; }
+  header.hero h1 { font-size: 30px; margin: 0 0 10px; }
+  header.hero p { font-size: 16px; color: #dbe6fb; max-width: 760px; margin: 0; }
+  nav.toc {
+    background: var(--box); border: 1px solid var(--line); border-radius: 12px;
+    padding: 20px 26px; margin: 32px 0 44px;
+  }
+  nav.toc h2 { font-size: 14px; letter-spacing: .06em; text-transform: uppercase;
+    color: var(--sub); margin: 0 0 12px; }
+  nav.toc ol { columns: 2; column-gap: 32px; margin: 0; padding-left: 20px; }
+  nav.toc li { margin-bottom: 6px; break-inside: avoid; }
+  nav.toc a { color: var(--accent); text-decoration: none; }
+  nav.toc a:hover { text-decoration: underline; }
+  section { margin: 56px 0; }
+  section h2 {
+    font-size: 24px; margin: 0 0 6px; padding-bottom: 10px;
+    border-bottom: 3px solid var(--accent); display: inline-block;
+  }
+  section .kicker { display: block; color: var(--sub); font-size: 13px;
+    letter-spacing: .08em; text-transform: uppercase; margin-bottom: 6px; }
+  h3 { font-size: 18px; margin: 28px 0 10px; color: #1b2a4a; }
+  p { margin: 12px 0; }
+  ul, ol.plain { margin: 10px 0; padding-left: 26px; }
+  li { margin: 6px 0; }
+  code, .mono { font-family: Consolas, "D2Coding", monospace; background: var(--code-bg);
+    padding: 1px 6px; border-radius: 4px; font-size: 0.92em; }
+  pre { font-family: Consolas, monospace; background: var(--code-bg); padding: 14px 16px;
+    border-radius: 8px; overflow-x: auto; font-size: 14px; line-height: 1.55; }
+  .box { background: var(--box); border-left: 5px solid var(--accent); border-radius: 6px;
+    padding: 16px 20px; margin: 18px 0; }
+  .box.tb { border-left-color: #7a3ab5; background: #f6f1fb; }
+  .box.tb .tag { color: #7a3ab5; font-weight: bold; }
+  .box.warn { border-left-color: var(--warn); background: #fdf3e9; }
+  .box.good { border-left-color: var(--good); background: #edf9f2; }
+  .box .tag { display: block; font-weight: bold; color: var(--accent); margin-bottom: 6px;
+    font-size: 13px; letter-spacing: .04em; text-transform: uppercase; }
+  table { border-collapse: collapse; width: 100%; margin: 18px 0; font-size: 14.5px; }
+  th, td { border: 1px solid var(--line); padding: 9px 12px; text-align: left; vertical-align: top; }
+  th { background: var(--box); }
+  .eq { text-align: center; font-size: 17px; margin: 16px 0; font-family: "Cambria Math", Cambria, serif; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } nav.toc ol { columns: 1; } }
+  footer { color: var(--sub); font-size: 13px; margin-top: 60px; padding-top: 20px;
+    border-top: 1px solid var(--line); }
+  .backtop { position: fixed; right: 20px; bottom: 20px; background: var(--accent); color: #fff;
+    border-radius: 999px; padding: 10px 16px; font-size: 13px; text-decoration: none;
+    box-shadow: 0 4px 14px rgba(0,0,0,.2); }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="wrap">
+    <h1>DFT 이론 A to Z — Cr₂O₃ 편 (자성·DFT+U·밴드·DOS)</h1>
+    <p>Tight-binding은 알지만 DFT는 처음이라는 전제로 쓴 이론 노트입니다. Si 편의 기초
+    (기저·pseudopotential·XC·k-point·smearing·SCF·워크플로우)를 포함해, Cr₂O₃가 새로
+    도입하는 자성·DFT+U(Hubbard 모델과의 연결)·밴드구조·DOS/PDOS까지 이 문서 하나로
+    완결됩니다.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+<nav class="toc">
+  <h2>목차</h2>
+  <ol>
+    <li><a href="#sec0">0. 큰 그림 — TB와 DFT는 무슨 관계인가</a></li>
+    <li><a href="#sec1">1. 왜 다전자 문제는 못 푸는가 — Hohenberg-Kohn 정리</a></li>
+    <li><a href="#sec2">2. Kohn-Sham 방정식 — "가짜 비상호작용계"로 바꿔치기</a></li>
+    <li><a href="#sec3">3. 기저(basis) — TB의 원자오비탈 vs DFT의 평면파</a></li>
+    <li><a href="#sec4">4. Pseudopotential — 왜 모든 전자를 다 계산하지 않는가</a></li>
+    <li><a href="#sec5">5. 교환-상관 범함수 — 유일하게 "모르는" 항, 그리고 그 대가</a></li>
+    <li><a href="#sec6">6. Brillouin Zone과 k-point — TB와 가장 닮은 부분</a></li>
+    <li><a href="#sec7">7. 금속과 절연체의 점유 — smearing</a></li>
+    <li><a href="#sec8">8. SCF 사이클 — 밀도가 스스로를 낳는 반복</a></li>
+    <li><a href="#sec9">9. 단위계 — Ry, eV, Bohr, Å</a></li>
+    <li><a href="#sec10">10. 계산 워크플로우 — scf → nscf/bands → dos/projwfc</a></li>
+    <li><a href="#sec11">11. 자성 — nspin, 반강자성과 대칭</a></li>
+    <li><a href="#sec12">12. 강상관 전자와 DFT+U — 사실은 Hubbard 모델이다</a></li>
+    <li><a href="#sec13">13. U를 어떻게 정할까 — linear-response(hp.x)</a></li>
+    <li><a href="#sec14">14. 밴드구조 읽는 법 — 직접갭 vs 간접갭</a></li>
+    <li><a href="#sec15">15. DOS와 PDOS — 상태밀도와 궤도 성격</a></li>
+    <li><a href="#sec16">16. 우리가 한 계산 ↔ 이론 매핑표</a></li>
+    <li><a href="#sec17">17. 미니 용어집</a></li>
+  </ol>
+</nav>
+
+<section id="sec0">
+  <span class="kicker">Chapter 0</span>
+  <h2>큰 그림 — Tight-Binding과 DFT는 무슨 관계인가</h2>
+
+  <p>Tight-binding(TB)에서 우리가 하는 일을 다시 떠올려 보면:</p>
+  <ol class="plain">
+    <li>원자마다 오비탈을 몇 개 골라 <strong>기저</strong>로 삼는다 (예: Cr는 d 오비탈 하나, O는 p 오비탈 하나).</li>
+    <li>onsite 에너지 <code>ε</code>와 hopping <code>t</code>를 <strong>손으로 정하거나</strong> 거리 함수로 가정한다.</li>
+    <li>k마다 <code>H(k)</code> 행렬을 만들고 대각화해서 <code>E<sub>n</sub>(k)</code>(밴드)를 얻는다.</li>
+  </ol>
+
+  <p>DFT도 마지막 단계(행렬을 대각화해 밴드를 얻는 것)는 원리적으로 동일합니다. 다른 점은
+  <strong>onsite 에너지와 hopping을 사람이 정하지 않고, 원자번호와 좌표만 주면 양자역학
+  법칙에서 "저절로" 계산된다</strong>는 것입니다. 그래서 DFT를 <em>ab initio</em>
+  (라틴어로 "처음부터")라고 부릅니다.</p>
+
+  <div class="box tb">
+    <span class="tag">TB 배경지식 연결</span>
+    실제로 연구에서는 DFT로 정확한 밴드구조를 얻은 다음, 거기서 유효 hopping 파라미터를
+    역산해 tight-binding 모델을 만드는 경우가 흔합니다(Wannier 함수 기법). 즉 이 프로젝트의
+    <code>tight binding/cro_minimal</code>은 "짐작"으로 hopping을 잡은 playground였고,
+    지금 하는 DFT 작업이 끝나면 그 짐작이 맞았는지 <strong>검증하고 대체할 수 있는 진짜
+    숫자</strong>를 얻게 됩니다.</div>
+
+  <p>다만 DFT의 "기저"는 TB처럼 원자오비탈 몇 개가 아니라(우리는 이런 방식도 나중에 쓸 수
+  있습니다 — LCAO 기반 DFT 코드도 있음), 우리가 고른 Quantum ESPRESSO는 <strong>평면파
+  (plane wave)</strong>를 기저로 씁니다. 평면파는 원자 위치에 무관한 만능 기저라서 기저
+  개수가 훨씬 많이 필요합니다(TB는 물질당 수 개, PW-DFT는 물질당 수백~수천 개). 이 차이가
+  이후 <code>ecutwfc</code>, <code>ecutrho</code> 같은 파라미터로 나타납니다 (3장).</p>
+</section>
+
+<section id="sec1">
+  <span class="kicker">Chapter 1</span>
+  <h2>왜 다전자 문제는 못 푸는가 — Hohenberg-Kohn 정리</h2>
+
+  <p>고체 하나에는 전자가 <code>N</code>개(아보가드로수 근처) 있습니다. 슈뢰딩거 방정식을
+  그대로 풀려면 파동함수 <code>Ψ(r₁, r₂, ..., r_N)</code>가 필요한데, 이건 <strong>3N차원
+  함수</strong>입니다. N이 수십만 개면 이 함수를 저장하는 것조차 불가능합니다(TB에서
+  다루던 8×8 행렬 대각화와는 차원이 다른 문제입니다).</p>
+
+  <p>1964년 Hohenberg와 Kohn은 이 문제를 우회하는 두 정리를 증명했습니다:</p>
+
+  <div class="box">
+    <span class="tag">HK 정리 1</span>
+    바닥상태의 모든 물리량(에너지 포함)은 <strong>전자밀도 n(r)</strong> 하나만의
+    범함수로 유일하게 결정된다. n(r)는 그냥 <strong>3차원</strong> 함수다(위치마다 전자
+    밀도 하나의 숫자).</div>
+  <div class="box">
+    <span class="tag">HK 정리 2</span>
+    실제 바닥상태의 n(r)을 넣으면 에너지 범함수 E[n]이 최솟값이 된다(변분원리).
+    즉 "에너지를 최소화하는 n(r)을 찾는" 문제로 바뀐다.</div>
+
+  <p>이게 왜 중요한가: <strong>3N차원 문제를 3차원 문제로 줄여준다.</strong> 이것이 DFT
+  (Density Functional Theory, 밀도범함수이론)라는 이름의 유래입니다 — 파동함수가 아니라
+  <strong>밀도의 범함수</strong>로 에너지를 표현합니다.</p>
+
+  <p>다만 HK 정리는 "그런 범함수 E[n]이 존재한다"는 것만 증명했지, <strong>그 범함수가
+  정확히 무엇인지는 알려주지 않습니다.</strong> 이 미지의 부분이 5장의 교환-상관
+  범함수로 이어집니다.</p>
+</section>
+
+<section id="sec2">
+  <span class="kicker">Chapter 2</span>
+  <h2>Kohn-Sham 방정식 — "가짜 비상호작용계"로 바꿔치기</h2>
+
+  <p>HK 정리는 n(r)만 있으면 된다고 했지만, n(r) 자체를 어떻게 계산할지는 여전히 막막합니다.
+  1965년 Kohn과 Sham의 아이디어: <strong>실제로 서로 밀어내는(상호작용하는) N개의 전자를,
+  같은 밀도 n(r)을 주는 "서로 밀지 않는 가짜 전자 N개 + 유효 퍼텐셜"</strong>로 바꿔치기
+  합니다. 그러면 각 가짜 전자는 독립적인 1전자 슈뢰딩거 방정식(Kohn-Sham 방정식)을
+  만족합니다:</p>
+
+  <div class="eq">[ −½∇² + V<sub>eff</sub>(r) ] ψ<sub>i</sub>(r) = ε<sub>i</sub> ψ<sub>i</sub>(r)</div>
+
+  <p>여기서 유효 퍼텐셜은 세 부분의 합입니다:</p>
+  <div class="eq">V<sub>eff</sub> = V<sub>ext</sub> (핵의 인력) + V<sub>Hartree</sub> (전자끼리의 평균 반발) + V<sub>xc</sub> (교환-상관, 5장)</div>
+
+  <p>그리고 밀도는 이 가짜 전자들의 파동함수(오비탈)로부터 만들어집니다:
+  <code>n(r) = Σᵢ |ψᵢ(r)|²</code> (점유된 오비탈에 대해 합).</p>
+
+  <div class="box tb">
+    <span class="tag">TB 배경지식 연결</span>
+    TB의 <code>H(k)</code>는 onsite·hopping이 <strong>고정된 상수</strong>였습니다.
+    Kohn-Sham 방정식의 <code>V_eff</code>는 <strong>밀도 n(r)에 의존</strong>하고,
+    n(r)은 다시 V_eff에서 나온 ψᵢ로 만들어집니다 — 즉 "유효 Hamiltonian이 스스로의
+    출력에 의존하는 self-consistent tight-binding"이라고 생각하면 이해가 빠릅니다.
+    이 순환을 실제로 도는 반복이 8장의 SCF 사이클입니다.</div>
+</section>
+
+<section id="sec3">
+  <span class="kicker">Chapter 3</span>
+  <h2>기저(basis) — TB의 원자오비탈 vs DFT의 평면파</h2>
+
+  <p>Kohn-Sham 방정식의 해 <code>ψᵢ(r)</code>를 컴퓨터로 표현하려면, TB처럼
+  "기저 함수들의 선형결합"으로 써야 합니다. Quantum ESPRESSO는 <strong>평면파</strong>를
+  기저로 씁니다:</p>
+  <div class="eq">ψ<sub>i</sub>(r) = Σ<sub>G</sub> c<sub>i,G</sub> e<sup>i(k+G)·r</sup></div>
+  <p>여기서 <code>G</code>는 역격자 벡터입니다. 평면파는 원리적으로 무한히 많아야 정확한데,
+  운동에너지 <code>½|k+G|²</code>가 어떤 한계(<strong>cutoff</strong>) 이하인 것만
+  남깁니다 — 이게 <code>ecutwfc</code>입니다.</p>
+
+  <table>
+    <tr><th></th><th>Tight-binding (LCAO)</th><th>Plane-wave DFT</th></tr>
+    <tr><td>기저</td><td>원자마다 몇 개의 오비탈(TB는 물질당 8개 등)</td>
+        <td>운동에너지 &lt; ecutwfc인 모든 평면파 (물질당 수백~수천 개)</td></tr>
+    <tr><td>화학적 직관</td><td>직접적(각 orbital이 원자에 붙어있음)</td>
+        <td>간접적(평면파는 원자와 무관, 화학은 계수 c에 숨어있음)</td></tr>
+    <tr><td>정확도 조절</td><td>더 많은 오비탈/이웃을 손으로 추가</td>
+        <td><code>ecutwfc</code>를 올리면 자동으로 기저가 커짐(수렴 테스트로 확인)</td></tr>
+  </table>
+
+  <p><code>ecutrho</code>는 파동함수가 아니라 <strong>전자밀도</strong> n(r)(사실은 ψ의
+  제곱, 즉 두 평면파의 곱)을 표현하는 FFT 격자의 cutoff입니다. 밀도는 파동함수보다
+  "더 뾰족"하므로 norm-conserving pseudopotential은 4배, ultrasoft/PAW는 8~12배가
+  필요합니다(4장에서 왜 pseudopotential 종류가 다른지 설명).</p>
+
+  <div class="box">우리 계산에서: Si는 <code>ecutwfc=30 Ry</code>, Cr₂O₃는
+  <code>ecutwfc=50 Ry</code>(O의 pseudopotential이 더 딱딱해서 더 큰 cutoff가 필요).
+  이 숫자들은 우리가 찍은 게 아니라 <strong>SSSP 라이브러리가 미리 검증해 둔 값</strong>
+  입니다(4장).</div>
+</section>
+
+<section id="sec4">
+  <span class="kicker">Chapter 4</span>
+  <h2>Pseudopotential — 왜 모든 전자를 다 계산하지 않는가</h2>
+
+  <p>Cr 원자는 전자가 24개 있지만, 화학결합·자성에 관여하는 건 바깥쪽 3d, 4s 전자(<strong>원자가
+  전자, valence</strong>)뿐입니다. 안쪽 1s, 2s, 2p... 전자(<strong>코어전자, core</strong>)는
+  핵 가까이 딱 붙어서 화학에 거의 관여하지 않지만, 파동함수가 핵 근처에서 급격히 흔들려서
+  평면파로 표현하려면 어마어마한 cutoff가 필요합니다.</p>
+
+  <p><strong>Pseudopotential(유사퍼텐셜)</strong>은 이 코어전자+핵을 "매끈한 유효
+  퍼텐셜"로 통째로 대체합니다 — valence 영역 밖에서는 진짜 퍼텐셜과 똑같이 행동하도록
+  설계하고, 안쪽은 부드럽게 깎아서 평면파 개수를 극적으로 줄입니다. TB에서 "코어전자는
+  아예 기저에 넣지 않는다"고 암묵적으로 가정하는 것과 같은 정신입니다 — 다만 DFT는 이걸
+  엄밀하게(각 원소마다 검증된 방식으로) 합니다.</p>
+
+  <table>
+    <tr><th>종류</th><th>특징</th><th>ecutwfc</th><th>ecutrho</th></tr>
+    <tr><td>Norm-conserving (NC)</td><td>가장 "정직"하지만 딱딱함(cutoff 큼)</td>
+        <td>큼</td><td>4×ecutwfc</td></tr>
+    <tr><td>Ultrasoft (US)</td><td>norm 조건을 완화해 부드럽게(cutoff 작음)</td>
+        <td>작음</td><td>8~12×ecutwfc</td></tr>
+    <tr><td>PAW</td><td>US의 정신 + 정확도 보정(현재 표준)</td>
+        <td>작음</td><td>8~12×ecutwfc</td></tr>
+  </table>
+
+  <p><strong>SSSP</strong>(Standard Solid State Pseudopotentials)는 전 세계 여러 그룹이
+  원소별로 "어떤 pseudopotential + 어떤 cutoff를 써야 다양한 물질에서 정확한지"를
+  체계적으로 검증해 배포하는 라이브러리입니다. 우리는 이 값을 그대로 신뢰해서 씁니다
+  (<code>qe_lab/pseudos.py</code>).</p>
+</section>
+
+<section id="sec5">
+  <span class="kicker">Chapter 5</span>
+  <h2>교환-상관 범함수 — 유일하게 "모르는" 항, 그리고 그 대가</h2>
+
+  <p>Kohn-Sham 방정식의 모든 항은 정확히 알려져 있는데, 단 하나 <strong>V_xc(교환-상관
+  퍼텐셜)</strong>만 정확한 형태를 아무도 모릅니다. 이건 "전자가 서로 반발하는 걸
+  평균장(Hartree)으로 대충 처리한 오차"와 "같은 스핀 전자끼리 겹치지 않으려는 양자역학적
+  효과(교환)"를 합친 보정항입니다.</p>
+
+  <table>
+    <tr><th>계층</th><th>아이디어</th><th>정확도</th><th>비용</th></tr>
+    <tr><td>LDA</td><td>그 지점의 밀도 값만 봄(국소)</td><td>낮음</td><td>낮음</td></tr>
+    <tr><td>GGA (PBE 등)</td><td>밀도 + 밀도의 기울기도 봄</td><td>중간(우리가 씀)</td><td>낮음</td></tr>
+    <tr><td>meta-GGA (SCAN 등)</td><td>+운동에너지 밀도까지</td><td>더 좋음</td><td>중간</td></tr>
+    <tr><td>Hybrid (HSE 등)</td><td>정확한 교환을 일부 섞음</td><td>좋음</td><td>매우 비쌈</td></tr>
+  </table>
+
+  <div class="box warn">
+    <span class="tag">근본적 한계</span>
+    GGA/PBE는 전자 하나가 자기 자신과 가짜로 반발하는 <strong>self-interaction error</strong>
+    를 완전히 없애지 못합니다. 그 결과 <strong>밴드갭을 체계적으로 과소평가</strong>합니다
+    (Si 실험 ~1.1 eV인데 PBE는 ~0.6 eV 근처). Cr₂O₃처럼 3d 전자가 강하게 뭉쳐 있는
+    물질에서는 이 오차가 훨씬 커져서, 자칫하면 절연체를 금속으로 잘못 예측하기도
+    합니다 — 이게 12장 DFT+U가 필요한 이유입니다.
+  </div>
+</section>
+
+<section id="sec6">
+  <span class="kicker">Chapter 6</span>
+  <h2>Brillouin Zone과 k-point — TB와 가장 닮은 부분</h2>
+
+  <p>이 부분은 TB에서 이미 정확히 해봤던 것과 개념이 거의 동일합니다. 주기적 결정에서는
+  블로흐 정리에 의해 전자 상태가 파수 <strong>k</strong>로 라벨링되고, k는 격자의
+  역공간(Brillouin zone, BZ) 안에서만 유일합니다. TB에서 <code>H(k)</code>를 만들어
+  대각화했던 게 바로 이겁니다.</p>
+
+  <p>차이는, DFT는 총에너지·전자밀도를 구하려면 BZ 전체에 대해 <strong>적분</strong>해야
+  한다는 점입니다(TB는 그냥 밴드 그림만 그리면 끝인 경우가 많았죠). 적분은 계산기로
+  못 하니 <strong>이산 합</strong>으로 근사합니다 — 이게 <strong>Monkhorst-Pack
+  k-점 격자</strong>(<code>kpts = n1×n2×n3</code>)입니다. 격자가 촘촘할수록(k-점이
+  많을수록) 적분이 정확해지지만 비용이 커집니다.</p>
+
+  <div class="box tb">
+    <span class="tag">TB 배경지식 연결</span>
+    셀이 작을수록 실공간 격자상수가 작고, 역격자(BZ)는 커집니다 — 그래서 작은 셀일수록
+    k-점을 촘촘히 잡아야 같은 정확도가 나옵니다. 금속은 Fermi 면 때문에 절연체보다
+    훨씬 촘촘해야 합니다(7장과 연결).
+  </div>
+
+  <p>밴드구조 그림(14장)을 그릴 때는 반대로, BZ 전체가 아니라 <strong>고대칭점을 잇는
+  경로</strong>(Γ, X, M, Z... )만 골라서 그립니다 — TB에서 이미 이렇게 그려왔던 방식
+  그대로입니다.</p>
+</section>
+
+<section id="sec7">
+  <span class="kicker">Chapter 7</span>
+  <h2>금속과 절연체의 점유 — smearing</h2>
+
+  <p>각 k에서 에너지가 낮은 준위부터 전자를 채웁니다. 절연체/반도체는 밴드갭이 있어서
+  "여기까지는 항상 꽉 차고 그 위는 항상 텅 빔"이 명확합니다(<code>occupations='fixed'</code>,
+  정수 점유). 금속은 Fermi 준위가 밴드 <strong>안쪽</strong>을 지나가서, k에 따라 어떤
+  밴드는 차 있고 어떤 밴드는 비어 있는 게 미묘하게 갈립니다.</p>
+
+  <p>이걸 유한한 k-점 격자로 이산 적분하면 계단함수 때문에 결과가 심하게 진동합니다.
+  해결책은 <strong>smearing</strong>: 계단을 부드러운 함수(가우시안 등)로 인위적으로
+  뭉개서 적분을 안정화시키는 것입니다. <code>degauss</code>가 그 폭입니다.</p>
+
+  <div class="box">우리는 Si(반도체)와 Cr₂O₃(절연체)에도 <code>smearing</code>을 썼습니다 —
+  물질이 금속인지 확신이 없을 때 안전한 범용 기본값이기 때문입니다. 그 대가로 SCF 단계의
+  출력은 정확한 밴드갭 대신 "Fermi 에너지"가 나옵니다. 정확한 갭은 더 촘촘한 k-격자와
+  <code>tetrahedra</code> 방법(더 정교한 적분법)을 쓴 DOS 계산(15장)에서 뽑았습니다.</div>
+</section>
+
+<section id="sec8">
+  <span class="kicker">Chapter 8</span>
+  <h2>SCF 사이클 — 밀도가 스스로를 낳는 반복</h2>
+
+  <p>2장에서 봤듯 <code>V_eff</code>는 밀도 <code>n(r)</code>에 의존하고, <code>n(r)</code>은
+  <code>V_eff</code>를 풀어야 나옵니다 — 닭과 달걀 문제입니다. 그래서 반복법(<strong>Self-Consistent
+  Field, SCF</strong>)을 씁니다:</p>
+
+  <ol class="plain">
+    <li>밀도를 아무렇게나 추측(n₀)</li>
+    <li>그 밀도로 V_eff를 만들고 Kohn-Sham 방정식을 풀어 새 오비탈 ψᵢ를 얻는다</li>
+    <li>ψᵢ로 새 밀도 n₁을 계산한다</li>
+    <li>n₀와 n₁을 <strong>섞어서(mixing)</strong> 다음 추측을 만든다 (전부 새 걸로
+        바꾸면 발산하기 쉬움 — <code>mixing_beta</code>가 섞는 비율)</li>
+    <li>총에너지 변화가 <code>conv_thr</code>보다 작아질 때까지 2~4를 반복</li>
+  </ol>
+
+  <div class="box tb">
+    <span class="tag">TB 배경지식 연결</span>
+    TB는 <code>H(k)</code>를 한 번만 대각화하면 끝이었습니다(H가 고정 상수였으니까).
+    DFT는 "H를 만들고 → 대각화하고 → H를 업데이트하고 → 다시 대각화"를 수렴할 때까지
+    반복합니다. 자성·전이금속 산화물처럼 밀도가 예민한 계는 <code>mixing_beta</code>를
+    낮춰야(0.7→0.3) 진동 없이 수렴합니다 — 실제로 Cr₂O₃ 계산에서 이렇게 했습니다.
+  </div>
+</section>
+
+<section id="sec9">
+  <span class="kicker">Chapter 9</span>
+  <h2>단위계 — Ry, eV, Bohr, Å</h2>
+  <p>Quantum ESPRESSO는 내부적으로 <strong>Rydberg 원자단위(Ry, Bohr)</strong>를 씁니다.
+  우리 리포트는 사람이 익숙한 eV/Å와 함께 표기합니다.</p>
+  <table>
+    <tr><th>환산</th><th>값</th></tr>
+    <tr><td>1 Rydberg (Ry)</td><td>13.6057 eV</td></tr>
+    <tr><td>1 Hartree (Ha)</td><td>2 Ry = 27.211 eV</td></tr>
+    <tr><td>1 Bohr (a₀)</td><td>0.52918 Å</td></tr>
+  </table>
+  <div class="box warn">총에너지의 <strong>절대값은 pseudopotential마다 기준(잘라낸 코어전자량)이
+  달라 서로 비교할 수 없습니다</strong>. 의미 있는 건 항상 <strong>같은 pseudopotential로 계산한
+  두 상태의 에너지 차이</strong>(예: U가 다른 두 계산 비교 불가, 같은 U에서 구조 A vs B는 비교
+  가능)입니다.</div>
+</section>
+
+<section id="sec10">
+  <span class="kicker">Chapter 10</span>
+  <h2>계산 워크플로우 — scf → nscf/bands → dos/projwfc</h2>
+  <p>DFT 계산은 보통 여러 단계를 순서대로 밟습니다. 각 단계는 앞 단계의 결과(주로
+  <strong>수렴된 전자밀도</strong>)를 재사용합니다:</p>
+  <table>
+    <tr><th>단계</th><th>무엇을 하나</th><th>왜 필요한가</th></tr>
+    <tr><td><code>scf</code></td><td>전자밀도를 자기일관으로 확정</td>
+        <td>모든 후속 계산의 기반. 8장의 반복이 여기서 일어남</td></tr>
+    <tr><td><code>nscf</code></td><td>밀도는 고정, 더 촘촘한 k-격자로 정밀 고유값</td>
+        <td>DOS처럼 촘촘한 BZ 샘플링이 필요할 때. scf보다 훨씬 빠름(밀도를 다시 안 풂)</td></tr>
+    <tr><td><code>bands</code></td><td>밀도는 고정, 고대칭 k-경로 위에서 고유값</td>
+        <td>밴드구조 그림(14장)</td></tr>
+    <tr><td><code>dos.x</code></td><td>고유값들을 에너지 히스토그램으로</td>
+        <td>총 상태밀도(15장)</td></tr>
+    <tr><td><code>projwfc.x</code></td><td>고유상태를 원자오비탈에 투영</td>
+        <td>궤도별 분해(PDOS) — "이 상태는 Cr 3d 성분이 몇 %인가"</td></tr>
+  </table>
+  <div class="box">우리 Cr₂O₃ DOS 계산은 정확히 이 순서(scf→nscf 8×8×8→dos.x→projwfc.x)를
+  자동화한 것입니다(<code>dos.py</code>). 밴드구조는 scf→bands→bands.x입니다(<code>bands.py</code>).</div>
+</section>
+
+<section id="sec11">
+  <span class="kicker">Chapter 11</span>
+  <h2>자성 — nspin, 반강자성과 대칭</h2>
+  <p>지금까지는 전자의 스핀을 무시했습니다(<code>nspin=1</code>, Si가 이 경우 — 스핀
+  업/다운이 완전히 같다고 가정). Cr³⁺(3d³)처럼 짝 안 지은 전자가 있는 원자는 스핀을
+  구분해야 합니다(<code>nspin=2</code>, collinear magnetism) — 업/다운 밀도를 따로
+  풀어서, 업 전자 수와 다운 전자 수가 달라질 수 있게 합니다.</p>
+  <p><strong>강자성(FM)</strong>은 모든 자기모멘트가 같은 방향, <strong>반강자성(AFM)</strong>은
+  이웃끼리 반대 방향입니다. Cr₂O₃는 c축을 따라 <strong>+ − + −</strong>로 배열된 AFM입니다.
+  이를 구현하려면 같은 Cr 원자를 <code>starting_magnetization</code> 부호가 다른 두
+  "종류"(Cr, Cr1)로 나눠줍니다 — ASE가 우리 계산에서 이걸 자동으로 처리했습니다.</p>
+
+  <div class="box warn">
+    <span class="tag">헷갈리기 쉬운 점</span>
+    강자성은 스핀 업/다운 밴드가 교환분열(exchange splitting)로 <strong>갈라집니다</strong>.
+    하지만 <strong>반강자성은 그렇지 않습니다</strong> — 두 Cr 부격자를 맞바꾸는 대칭이
+    있어서, 셀 전체 관점의 spin-up/down 밴드가 정확히 겹칩니다(실제로 Cr₂O₃ 밴드구조에서
+    확인). 자성의 흔적은 스핀 밴드 분리가 아니라 <strong>국소 자기모멘트</strong>(원자별
+    up/down 점유차, 우리는 |m|≈3.09 μB/Cr를 얻음)와 <strong>DFT+U에 따른 갭 변화</strong>로
+    나타납니다.</div>
+</section>
+
+<section id="sec12">
+  <span class="kicker">Chapter 12</span>
+  <h2>강상관 전자와 DFT+U — 사실은 Hubbard 모델이다</h2>
+
+  <p>이 장이 TB 배경지식과 가장 직접적으로 연결되는 부분입니다. Hubbard 모델을 아신다면
+  (또는 들어보셨다면) 이렇게 생겼을 겁니다:</p>
+
+  <div class="eq">H<sub>Hubbard</sub> = − t Σ<sub>⟨i,j⟩,σ</sub> c<sub>iσ</sub><sup>†</sup>c<sub>jσ</sub>
+    + U Σ<sub>i</sub> n<sub>i↑</sub> n<sub>i↓</sub></div>
+
+  <p>첫 항은 정확히 <strong>tight-binding의 hopping 항</strong>입니다. 두 번째 항이
+  Hubbard 모델을 TB와 구분 짓는 부분: 같은 자리(site) <code>i</code>에 업 전자와 다운
+  전자가 <strong>동시에</strong> 있으면 반발 에너지 <code>U</code>를 추가로 물립니다.
+  이건 순수 TB에는 없는 개념입니다 — TB의 <code>H(k)</code>는 전자끼리 상호작용을
+  아예 넣지 않으니까요.</p>
+
+  <div class="box tb">
+    <span class="tag">TB 배경지식 연결 — 핵심</span>
+    <strong>DFT+U는 정확히 이 Hubbard의 U 항을, DFT가 만든 유효 orbital(Cr 3d 같은
+    특정 궤도) 위에 사후적으로 추가하는 것</strong>입니다. 즉:
+    <ul>
+      <li>일반 DFT(PBE) = "ab-initio로 뽑은 hopping/onsite를 가진 tight-binding"과 비슷한
+          위치(전자-전자 반발은 평균장으로만 대충 처리)</li>
+      <li>DFT+U = 거기에 <strong>특정 궤도에만</strong> Hubbard <code>U</code>를 얹어서,
+          그 궤도의 전자가 국소적으로 강하게 반발하게 만듦</li>
+    </ul>
+    "DFT+U"라는 이름 자체가 "DFT + Hubbard의 U"라는 뜻입니다.
+  </div>
+
+  <p>왜 필요한가: Cr³⁺(3d³)의 3d 전자들은 서로 매우 좁은 공간(원자 궤도)에 갇혀 있어서
+  강하게 반발합니다(<strong>강상관, strongly correlated</strong>). PBE의 평균장 근사는
+  이 반발을 과소평가해서(5장의 self-interaction error) 밴드갭을 실제보다 작게 예측합니다.
+  <code>+U</code>를 Cr 3d에 걸면 이 국소 반발이 명시적으로 들어가 갭이 열리고, 자기모멘트도
+  Cr³⁺ 이론값(3 μB)에 가까워집니다.</p>
+
+  <p>실제 우리 U 스캔 결과가 이걸 정량적으로 보여줍니다:</p>
+  <table>
+    <tr><th>U (eV)</th><th>밴드갭</th><th>해석</th></tr>
+    <tr><td>0 (순수 PBE)</td><td>1.61 eV</td><td>실험(≈3.4 eV)보다 크게 과소평가</td></tr>
+    <tr><td>2</td><td>2.57 eV</td><td>U가 국소 반발을 더할수록 갭이 커짐</td></tr>
+    <tr><td>3.5</td><td>3.17 eV</td><td>실험값에 근접</td></tr>
+    <tr><td>5</td><td>3.59 eV</td><td>U를 계속 올리면 갭도 계속 커짐(과도하면 과대보정)</td></tr>
+  </table>
+
+  <p>QE에서는 <code>HUBBARD</code> 카드로 지정합니다:</p>
+  <pre>HUBBARD (ortho-atomic)
+U Cr-3d 3.5
+U Cr1-3d 3.5</pre>
+  <p><code>ortho-atomic</code>은 U를 어떤 국소 궤도(projector) 기준으로 정의할지 정하는
+  방식입니다 — 원자 오비탈을 서로 직교화시킨 버전을 씁니다(TB에서 오비탈이 서로 겹치지
+  않는다고 가정하는 것과 비슷한 정신).</p>
+</section>
+
+<section id="sec13">
+  <span class="kicker">Chapter 13</span>
+  <h2>U를 어떻게 정할까 — linear-response(hp.x)</h2>
+  <p>지금까지 쓴 <code>U=3.5 eV</code>는 문헌에서 흔히 쓰는 값을 <strong>가져온</strong>
+  것이지, 우리가 이론적으로 계산한 게 아니었습니다. QE의 <code>hp.x</code> 도구는
+  <strong>linear-response 방법</strong>으로 U를 자체 계산합니다: 해당 궤도(Cr 3d)의
+  점유수를 아주 살짝 흔들어보고(perturbation), 계의 반응(self-consistent 반응 vs
+  bare 반응)을 비교해서 "이 궤도가 얼마나 강하게 반발하는지"를 역산합니다:</p>
+  <div class="eq">U = χ<sub>0</sub><sup>−1</sup> − χ<sup>−1</sup></div>
+  <p>여기서 χ₀는 전자끼리의 되먹임(screening)을 끈 "맨눈(bare)" 반응, χ는 전자들이
+  서로 가리며 반응한 "self-consistent" 반응입니다. 두 반응의 차이가 클수록(전자가 서로
+  강하게 가릴수록) 실제로 필요한 보정 U가 커집니다. 이렇게 하면 U가 "찍은 값"이 아니라
+  "이 물질·이 pseudopotential 조합에서 이론적으로 도출한 값"이 됩니다.</p>
+  <div class="box good"><span class="tag">실제 결과 — q-mesh 수렴 확인</span>
+  <table style="margin:10px 0;">
+    <tr><th>q-mesh</th><th>U(Cr 3d)</th></tr>
+    <tr><td>Γ-only (1×1×1)</td><td>6.398 eV</td></tr>
+    <tr><td>2×2×2 (4개 대칭축소 q-점)</td><td>6.582 eV</td></tr>
+  </table>
+  q-mesh를 조밀하게(1×1×1→2×2×2) 늘려도 값이 <strong>+2.9%만 바뀌었습니다</strong> — 이미
+  Γ-only에서도 상당히 수렴에 가까웠다는 뜻입니다. 다만 두 값 모두 지금까지 쓴 문헌값
+  (3.5 eV)보다 <strong>훨씬 큽니다</strong>. 이건 계산이 틀렸다는 뜻이 아니라, U 값은
+  pseudopotential·projector 방식(ortho-atomic)·구조 세부사항에 따라 달라질 수 있어
+  문헌값과 정확히 일치하지 않을 수 있습니다 — "이 계산 세팅에서 이론적으로 도출한 U는
+  6.4~6.6 eV대"라는 게 정직한 결론입니다. 자세한 수치·χ0/χ 행렬은
+  <code>Cr2O3/05_hp_u/hp_report.html</code>·<code>u_convergence.json</code> 참고.</div>
+
+  <div class="box tb"><span class="tag">자기일관성 검증 — U=6.582로 재계산</span>
+  hp.x로 구한 U를 실제로 SCF·DOS·밴드구조에 넣어 다시 계산해봤습니다(문헌값 결과는 그대로
+  보존, 새 결과는 별도 try 06/07/08). |m|=3.09→<b>3.17 μB/Cr</b>, 갭=3.35→<b>4.00 eV</b>로
+  둘 다 커졌습니다. 결정적으로, U 스캔(U=0,2,3.5,5) 추세선을 U=6.582까지 외삽하면 ≈4.03 eV
+  로 예측되는데 실제 정밀 계산값(4.00 eV)과 <b>거의 정확히 일치</b>합니다 — SCF, U 스캔,
+  hp.x, DOS 네 가지가 서로 독립적으로 검증하며 하나의 일관된 그림을 그린다는 뜻입니다.
+  (부가 관찰: U가 커지며 VBM 위치가 X→L 근처로 이동 — 궤도 혼성이 U에 따라 변함.)</div>
+</section>
+
+<section id="sec14">
+  <span class="kicker">Chapter 14</span>
+  <h2>밴드구조 읽는 법 — 직접갭 vs 간접갭</h2>
+  <p>밴드구조는 6장에서 고른 고대칭 k-경로를 따라 <code>E_n(k)</code>를 그린 그림입니다.
+  TB에서 그리던 것과 축이 완전히 같습니다(가로: k-경로, 세로: 에너지).</p>
+  <ul>
+    <li><strong>VBM</strong> (Valence Band Maximum): 가장 위에 있는 점유(가전자대) 준위</li>
+    <li><strong>CBM</strong> (Conduction Band Minimum): 가장 아래에 있는 비점유(전도대) 준위</li>
+    <li>VBM과 CBM이 <strong>같은 k</strong>에서 나오면 <strong>직접갭(direct gap)</strong>,
+        <strong>다른 k</strong>에서 나오면 <strong>간접갭(indirect gap)</strong></li>
+  </ul>
+  <div class="box">우리 Cr₂O₃ 밴드구조는 VBM이 X 근처, CBM이 F 근처로 <strong>간접갭</strong>
+  이었습니다(≈3.17 eV, DOS 기반 정밀값은 3.35 eV). 또한 spin up/down 밴드가 완전히
+  겹치는 것도 확인했는데, 이는 11장에서 설명한 AFM의 부격자 교환대칭 때문입니다.</div>
+</section>
+
+<section id="sec15">
+  <span class="kicker">Chapter 15</span>
+  <h2>DOS와 PDOS — 상태밀도와 궤도 성격</h2>
+  <p><strong>DOS</strong>(Density Of States, 상태밀도)는 밴드구조에서 k 축을 없애고
+  "에너지 E에 상태가 몇 개나 있는가"만 남긴 것입니다 — 밴드구조를 세로축(에너지)으로
+  히스토그램을 낸 것과 같습니다. 갭 부분은 DOS가 0입니다(상태가 없으니까).</p>
+  <p><strong>PDOS</strong>(Projected/Partial DOS)는 그 상태들을 "어떤 원자의 어떤
+  오비탈에서 왔는가"로 쪼갠 것입니다(<code>projwfc.x</code>가 함). 우리 결과: 가전자대는
+  주로 <strong>O 2p</strong>, 전도대 바닥은 주로 <strong>Cr 3d</strong> — 즉 이 갭은
+  "산소에서 크롬으로 전자가 이동하는" 성격(charge-transfer 색채가 섞인 갭)입니다.</p>
+</section>
+
+<section id="sec16">
+  <span class="kicker">Chapter 16</span>
+  <h2>우리가 한 계산 ↔ 이론 매핑표</h2>
+  <table>
+    <tr><th>계산</th><th>등장한 이론 개념</th><th>확인한 결과</th></tr>
+    <tr><td>Si SCF</td><td>3장(평면파), 4장(pseudo), 7장(smearing), 8장(SCF)</td>
+        <td>E=−310.75 eV, 5 iters 수렴, 툴체인 검증</td></tr>
+    <tr><td>Cr₂O₃ SCF (AFM+U)</td><td>11장(자성), 12장(DFT+U/Hubbard)</td>
+        <td>net mag 0, |m|=3.09 μB/Cr (Cr³⁺ 이론값과 일치)</td></tr>
+    <tr><td>Cr₂O₃ U 스캔</td><td>5장(XC 한계), 12장(U의 효과)</td>
+        <td>갭 1.61→3.59 eV, PBE 과소평가를 U가 교정</td></tr>
+    <tr><td>Cr₂O₃ DOS/PDOS</td><td>10장(nscf 워크플로우), 15장(DOS/PDOS)</td>
+        <td>갭 3.35 eV(실험 근접), O2p 가전대/Cr3d 전도대</td></tr>
+    <tr><td>Cr₂O₃ 밴드구조</td><td>6장(k-경로), 11장(AFM 대칭), 14장(직접/간접갭)</td>
+        <td>간접갭(VBM~X, CBM~F), up/down 겹침=AFM 정상</td></tr>
+    <tr><td>Cr₂O₃ hp.x (U 산출)</td><td>13장(linear-response)</td>
+        <td>U(Cr 3d)=6.40→6.58 eV (Γ-only→2×2×2, +2.9%로 안정적 수렴; 문헌값 3.5보다 큼)</td></tr>
+    <tr><td>Cr₂O₃ SCF/DOS/밴드 (hp.x U=6.582 재계산)</td><td>12장(U 자기일관성)</td>
+        <td>|m|=3.17μB(↑), 갭=4.00eV(↑) — U스캔 외삽값(≈4.03eV)과 거의 정확히 일치,
+        전체 파이프라인 자기일관성 확인</td></tr>
+  </table>
+</section>
+
+<section id="sec17">
+  <span class="kicker">Chapter 17</span>
+  <h2>미니 용어집</h2>
+  <table>
+    <tr><th>용어</th><th>한 줄 설명</th></tr>
+    <tr><td>DFT</td><td>전자밀도 n(r) 하나로 다전자 문제를 3차원 문제로 줄이는 이론</td></tr>
+    <tr><td>Kohn-Sham 방정식</td><td>실제 상호작용계를 같은 밀도의 가짜 비상호작용계로 바꾼 1전자 방정식</td></tr>
+    <tr><td>ecutwfc / ecutrho</td><td>파동함수/밀도를 표현하는 평면파 기저의 에너지 상한</td></tr>
+    <tr><td>Pseudopotential</td><td>코어전자+핵을 매끈한 유효 퍼텐셜로 대체(계산량 절감)</td></tr>
+    <tr><td>PBE (GGA)</td><td>우리가 쓰는 교환-상관 근사. 밴드갭을 과소평가하는 경향</td></tr>
+    <tr><td>k-point / Brillouin zone</td><td>주기결정의 전자상태 라벨(k) 및 그 고유 영역</td></tr>
+    <tr><td>Smearing / degauss</td><td>금속의 계단형 점유를 부드럽게 만들어 BZ 적분을 안정화</td></tr>
+    <tr><td>SCF</td><td>밀도-퍼텐셜이 서로를 낳는 순환을 수렴할 때까지 반복</td></tr>
+    <tr><td>nspin / AFM</td><td>스핀 분극 계산 / 이웃 자기모멘트가 반대 방향인 자성 배열</td></tr>
+    <tr><td>DFT+U</td><td>강상관 궤도에 Hubbard U를 추가로 걸어 국소 반발을 보정</td></tr>
+    <tr><td>hp.x</td><td>linear-response로 U를 이론적으로 산출하는 QE 도구</td></tr>
+    <tr><td>DOS / PDOS</td><td>에너지별 상태 개수 / 그 상태의 원자·궤도별 성분 분해</td></tr>
+    <tr><td>직접갭 / 간접갭</td><td>VBM·CBM이 같은 k냐 다른 k냐</td></tr>
+  </table>
+</section>
+
+<footer>
+  <p>이 문서는 Cr₂O₃ 계산이 사용한 이론(과 Si 편의 기초)을 모두 담은 자기완결 참고서입니다.
+  파라미터별 상세 해설은 <code>CONCEPTS.md</code>와 각 계산의 <code>parameters.html</code>을,
+  Cr₂O₃의 실행 결과 전체는 <code>final_report_Cr2O3.html</code>을 참고하세요.</p>
+</footer>
+
+</div>
+<a class="backtop" href="#top">맨 위로</a>
+</body>
+</html>

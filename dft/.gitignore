@@ -1,0 +1,24 @@
+# Large / regenerable artifacts — not tracked in git
+__pycache__/
+*.pyc
+
+# Pseudopotential library (re-fetch with env/fetch_sssp.sh)
+pseudos/
+
+# Per-material calculation outputs (regenerate by re-running)
+materials/**/outputs/
+
+# QE scratch lives in WSL ~/dft_scratch, but ignore any local stray copies
+scratch/
+*.wfc*
+*.save/
+
+# 2026-12-12 추가: 큰 원본 출력과 시험용 폴더 (집컴으로는 코드·요약만 옮긴다)
+materials/**/outputs_*/
+*.pwo
+*.pwo.*
+*.out
+*.tar.gz
+nul
+_dryrun/
+phase01_quick/

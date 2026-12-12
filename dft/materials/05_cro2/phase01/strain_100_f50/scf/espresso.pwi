@@ -1,0 +1,55 @@
+&CONTROL
+   calculation      = 'scf'
+   verbosity        = 'high'
+   tstress          = .true.
+   tprnfor          = .true.
+   outdir           = '/home/user_esc/dft_scratch/p01_s100_f50_u0_e'
+   prefix           = 'p01_s100_f50_u0_e'
+   disk_io          = 'low'
+   pseudo_dir       = '/mnt/d/ml/projects/myproj/.claude/worktrees/dft-calculation-7227da/dft/pseudos/SSSP_efficiency'
+/
+&SYSTEM
+   ecutwfc          = 60.0
+   ecutrho          = 480.0
+   occupations      = 'smearing'
+   degauss          = 0.01
+   smearing         = 'mv'
+   nspin            = 2
+   starting_magnetization(1) = 2.0
+   starting_magnetization(2) = 0.0
+   ntyp             = 2
+   nat              = 6
+   ibrav            = 0
+/
+&ELECTRONS
+   conv_thr         = 1e-09
+   mixing_beta      = 0.4
+/
+&IONS
+/
+&CELL
+/
+&FCP
+/
+&RISM
+/
+ATOMIC_SPECIES
+Cr  51.9961 cr_pbe_v1.5.uspp.F.UPF
+O  15.999 O.pbe-n-kjpaw_psl.0.1.UPF
+
+K_POINTS automatic
+8 8 12  0 0 0
+
+CELL_PARAMETERS angstrom
+4.35700456400000 0.00000000000000 0.00000000000000
+0.00000000000000 4.54032991300000 0.00000000000000
+0.00000000000000 0.00000000000000 2.94117464500000
+
+ATOMIC_POSITIONS angstrom
+Cr  0.0000000000 0.0000000000 0.0000000000  
+Cr  2.1785022822 2.2701649565 1.4705873223  
+O  1.2911006896 1.4128759841 0.0000000000  
+O  3.0659038748 3.1274539289 0.0000000000  
+O  0.8874015926 3.6830409406 1.4705873223  
+O  3.4696029717 0.8572889724 1.4705873223  
+

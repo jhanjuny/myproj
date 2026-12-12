@@ -1,0 +1,7 @@
+&PROJWFC
+  prefix='p01_cro2_u1_e'
+  outdir='/home/user_esc/dft_scratch/p01_cro2_u1_e'
+  filpdos='/mnt/d/ml/projects/myproj/.claude/worktrees/dft-calculation-7227da/dft/materials/05_cro2/phase01/relax_u1/dos/p01_cro2_u1_e'
+  Emin=-25.0, Emax=15.0, DeltaE=0.02
+  degauss=0.01, ngauss=0
+/

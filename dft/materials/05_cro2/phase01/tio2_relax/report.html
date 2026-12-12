@@ -1,0 +1,12 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>TiO2 루틸 기준 격자 (PBE vc-relax)</title>
+<style>body{font-family:'Malgun Gothic',sans-serif;max-width:900px;margin:2em auto;line-height:1.6;color:#222}
+th{text-align:left;background:#f3f1ec;padding:4px 10px}td{padding:4px 10px}table{border-collapse:collapse}
+tr{border-bottom:1px solid #ddd}.v{font-weight:bold;font-size:1.1em}</style></head><body>
+<h1>TiO2 루틸 기준 격자 (PBE vc-relax)</h1><p>기판 TiO2를 CrO2와 같은 조건으로 이완했다. 변형 계산의 면내 격자는 이 값을 쓴다 (실험 a=4.594, c=2.959 Å).</p>
+
+<table><tr><th>격자 a</th><td>4.6391</td></tr><tr><th>격자 b</th><td>4.6391</td></tr><tr><th>격자 c</th><td>2.9624</td></tr><tr><th>격자 volume</th><td>63.7555</td></tr><tr><th>격자 u</th><td>0.3050</td></tr><tr><th>격자 d_MO_min</th><td>1.9571</td></tr><tr><th>격자 d_MO_max</th><td>2.0012</td></tr><tr><th>총 자화 (μB/셀)</th><td>—</td></tr><tr><th>Cr 자리 모멘트 (μB)</th><td>[—]</td></tr><tr><th>압력 (kbar, 이완 후 scf)</th><td>-0.21</td></tr></table>
+<h2>계산 조건</h2><p>QE 7.5 PBE, SSSP 1.3 efficiency, ecutwfc 60 / ecutrho 480 Ry,
+k (8, 8, 12) (scf) / (14, 14, 20) (DOS), Marzari-Vanderbilt smearing 0.01 Ry, U = 0 eV (ortho-atomic).
+판정 기준: 반금속 = E_F 분극 &gt; 0.99이고 소수 스핀 DOS에 E_F를 덮는 갭이 있음, 강자성 = RuO2형 AFM보다 에너지가 낮음.</p>
+<p>원자료: summary.json, 각 하위 폴더의 espresso.pwi/pwo. 생성 2026-12-11 16:31.</p>
+</body></html>

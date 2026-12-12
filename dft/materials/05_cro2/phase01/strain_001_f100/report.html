@@ -1,0 +1,12 @@
+<!DOCTYPE html><html lang="ko"><head><meta charset="utf-8"><title>TiO2(001) 정합 변형 CrO2 — 변형 비율 100% (U = 0)</title>
+<style>body{font-family:'Malgun Gothic',sans-serif;max-width:900px;margin:2em auto;line-height:1.6;color:#222}
+th{text-align:left;background:#f3f1ec;padding:4px 10px}td{padding:4px 10px}table{border-collapse:collapse}
+tr{border-bottom:1px solid #ddd}.v{font-weight:bold;font-size:1.1em}</style></head><body>
+<h1>TiO2(001) 정합 변형 CrO2 — 변형 비율 100% (U = 0)</h1><p>면내 a=b를 기판에 맞추고 c축(법선)만 이완했다. 변형 비율 100% = 완전 정합(얇은 막), 50% = 반쯤 풀린 막의 대리. 면내 격자 = CrO2(DFT) + f·(TiO2(DFT) − CrO2(DFT)).</p>
+<p class="v">판정: 반금속 유지 · 강자성 유지</p>
+<table><tr><th>격자 a</th><td>4.6391</td></tr><tr><th>격자 b</th><td>4.6391</td></tr><tr><th>격자 c</th><td>2.8435</td></tr><tr><th>격자 volume</th><td>61.1970</td></tr><tr><th>격자 u</th><td>0.3060</td></tr><tr><th>격자 d_MO_min</th><td>1.9085</td></tr><tr><th>격자 d_MO_max</th><td>2.0073</td></tr><tr><th>변형 a (이완 벌크 대비)</th><td>+4.45 %</td></tr><tr><th>변형 b (이완 벌크 대비)</th><td>+4.45 %</td></tr><tr><th>변형 normal (이완 벌크 대비)</th><td>-2.62 %</td></tr><tr><th>총 자화 (μB/셀)</th><td>4.000</td></tr><tr><th>Cr 자리 모멘트 (μB)</th><td>[1.788, 1.788]</td></tr><tr><th>압력 (kbar, 이완 후 scf)</th><td>-93.19</td></tr><tr><th>E_F 스핀 분극 P</th><td>1.0000</td></tr><tr><th>소수 스핀 갭 (E−E_F, eV)</th><td>[-1.13, 0.69]</td></tr><tr><th>E(AFM) − E(FM) (meV/Cr, +면 FM 안정)</th><td>133.4</td></tr></table><p><img src="dos.png" style="max-width:720px;width:100%"></p>
+<h2>계산 조건</h2><p>QE 7.5 PBE, SSSP 1.3 efficiency, ecutwfc 60 / ecutrho 480 Ry,
+k (8, 8, 12) (scf) / (14, 14, 20) (DOS), Marzari-Vanderbilt smearing 0.01 Ry, U = 0 eV (ortho-atomic).
+판정 기준: 반금속 = E_F 분극 &gt; 0.99이고 소수 스핀 DOS에 E_F를 덮는 갭이 있음, 강자성 = RuO2형 AFM보다 에너지가 낮음.</p>
+<p>원자료: summary.json, 각 하위 폴더의 espresso.pwi/pwo. 생성 2026-12-11 17:39.</p>
+</body></html>

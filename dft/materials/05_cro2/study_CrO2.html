@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>DFT 이론 A to Z — CrO₂ 편 (반금속 강자성체)</title>
+<style>
+  :root {
+    --ink: #17202a; --sub: #5b6670; --line: #dfe3e8; --box: #f4f7fb;
+    --accent: #2a5db0; --warn: #b5651d; --good: #1f7a4d; --code-bg: #eef1f5;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #fff; color: var(--ink);
+    font-family: "Malgun Gothic", "Segoe UI", -apple-system, sans-serif;
+    line-height: 1.75; font-size: 16px;
+  }
+  .wrap { max-width: 980px; margin: 0 auto; padding: 40px 28px 120px; }
+  header.hero {
+    background: linear-gradient(135deg, #1b2a4a, #2a5db0);
+    color: #fff; padding: 56px 28px 44px;
+  }
+  header.hero .wrap { padding: 0; }
+  header.hero h1 { font-size: 30px; margin: 0 0 10px; }
+  header.hero p { font-size: 16px; color: #dbe6fb; max-width: 760px; margin: 0; }
+  nav.toc {
+    background: var(--box); border: 1px solid var(--line); border-radius: 12px;
+    padding: 20px 26px; margin: 32px 0 44px;
+  }
+  nav.toc h2 { font-size: 14px; letter-spacing: .06em; text-transform: uppercase;
+    color: var(--sub); margin: 0 0 12px; }
+  nav.toc ol { columns: 2; column-gap: 32px; margin: 0; padding-left: 20px; }
+  nav.toc li { margin-bottom: 6px; break-inside: avoid; }
+  nav.toc a { color: var(--accent); text-decoration: none; }
+  nav.toc a:hover { text-decoration: underline; }
+  section { margin: 56px 0; }
+  section h2 {
+    font-size: 24px; margin: 0 0 6px; padding-bottom: 10px;
+    border-bottom: 3px solid var(--accent); display: inline-block;
+  }
+  section .kicker { display: block; color: var(--sub); font-size: 13px;
+    letter-spacing: .08em; text-transform: uppercase; margin-bottom: 6px; }
+  h3 { font-size: 18px; margin: 28px 0 10px; color: #1b2a4a; }
+  p { margin: 12px 0; }
+  ul, ol.plain { margin: 10px 0; padding-left: 26px; }
+  li { margin: 6px 0; }
+  code, .mono { font-family: Consolas, "D2Coding", monospace; background: var(--code-bg);
+    padding: 1px 6px; border-radius: 4px; font-size: 0.92em; }
+  pre { font-family: Consolas, monospace; background: var(--code-bg); padding: 14px 16px;
+    border-radius: 8px; overflow-x: auto; font-size: 14px; line-height: 1.55; }
+  .box { background: var(--box); border-left: 5px solid var(--accent); border-radius: 6px;
+    padding: 16px 20px; margin: 18px 0; }
+  .box.tb { border-left-color: #7a3ab5; background: #f6f1fb; }
+  .box.tb .tag { color: #7a3ab5; font-weight: bold; }
+  .box.warn { border-left-color: var(--warn); background: #fdf3e9; }
+  .box.good { border-left-color: var(--good); background: #edf9f2; }
+  .box .tag { display: block; font-weight: bold; color: var(--accent); margin-bottom: 6px;
+    font-size: 13px; letter-spacing: .04em; text-transform: uppercase; }
+  table { border-collapse: collapse; width: 100%; margin: 18px 0; font-size: 14.5px; }
+  th, td { border: 1px solid var(--line); padding: 9px 12px; text-align: left; vertical-align: top; }
+  th { background: var(--box); }
+  .eq { text-align: center; font-size: 17px; margin: 16px 0; font-family: "Cambria Math", Cambria, serif; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+  @media (max-width: 720px) { .grid2 { grid-template-columns: 1fr; } nav.toc ol { columns: 1; } }
+  footer { color: var(--sub); font-size: 13px; margin-top: 60px; padding-top: 20px;
+    border-top: 1px solid var(--line); }
+  .backtop { position: fixed; right: 20px; bottom: 20px; background: var(--accent); color: #fff;
+    border-radius: 999px; padding: 10px 16px; font-size: 13px; text-decoration: none;
+    box-shadow: 0 4px 14px rgba(0,0,0,.2); }
+</style>
+</head>
+<body>
+<header class="hero" id="top">
+  <div class="wrap">
+    <h1>DFT 이론 A to Z — CrO₂ 편 (반금속 강자성체)</h1>
+    <p>Tight-binding은 알지만 DFT는 처음이라는 전제로 쓴 이론 노트입니다. 앞선 편(Si·Cr₂O₃·NiO·CrO)의
+    기초(기저·pseudopotential·XC·k-point·smearing·SCF·워크플로우·자성·DFT+U·밴드·DOS)를 이 문서 안에
+    다시 담았고, CrO₂가 새로 가져오는 개념인 <b>반금속(half-metal)</b>, <b>루틸 구조의 d 궤도 분열</b>,
+    <b>자기 도핑(self-doping) 이중교환</b>, 그리고 <b>금속에서 U를 고르는 문제</b>까지 다룹니다.
+    벌크(slab 아님), 실험 격자 고정 계산입니다.</p>
+  </div>
+</header>
+
+<div class="wrap">
+
+<nav class="toc">
+  <h2>목차</h2>
+  <ol>
+    <li><a href="#sec0">0. 큰 그림 — TB와 DFT는 무슨 관계인가</a></li>
+    <li><a href="#sec1">1. Hohenberg-Kohn 정리 — 파동함수 대신 밀도</a></li>
+    <li><a href="#sec2">2. Kohn-Sham 방정식 — 가짜 비상호작용계</a></li>
+    <li><a href="#sec3">3. 기저 — 평면파와 cutoff</a></li>
+    <li><a href="#sec4">4. Pseudopotential — 코어 전자 치우기</a></li>
+    <li><a href="#sec5">5. 교환-상관 범함수 (PBE)</a></li>
+    <li><a href="#sec6">6. Brillouin zone과 k-point — 루틸 셀에 맞추기</a></li>
+    <li><a href="#sec7">7. smearing — CrO₂는 금속이다</a></li>
+    <li><a href="#sec8">8. SCF 사이클</a></li>
+    <li><a href="#sec9">9. 단위계</a></li>
+    <li><a href="#sec10">10. 워크플로우 — scf → nscf → projwfc → bands</a></li>
+    <li><a href="#sec11">11. 자성 — nspin=2와 강자성</a></li>
+    <li><a href="#sec12">12. DFT+U — Hubbard 모델 덧붙이기</a></li>
+    <li><a href="#sec13"><b>13. 반금속이란 (NEW)</b></a></li>
+    <li><a href="#sec14"><b>14. 루틸 CrO₂의 구조와 d 궤도 (NEW)</b></a></li>
+    <li><a href="#sec15"><b>15. 왜 강자성·반금속인가 — 자기 도핑 이중교환 (NEW)</b></a></li>
+    <li><a href="#sec16"><b>16. 금속에서 U 고르기 — U=0 vs U=3 (NEW)</b></a></li>
+    <li><a href="#sec17"><b>17. 결과 읽기 — 밴드·DOS 그림 (NEW)</b></a></li>
+    <li><a href="#sec18"><b>18. 실험과 비교, 그리고 이 계산의 한계 (NEW)</b></a></li>
+    <li><a href="#sec19">19. 우리가 한 계산 ↔ 이론 매핑표</a></li>
+    <li><a href="#sec20">20. 미니 용어집</a></li>
+    <li><a href="#sec21">21. 다음 단계</a></li>
+  </ol>
+</nav>
+
+<section id="sec0">
+  <span class="kicker">Chapter 0</span>
+  <h2>큰 그림 — Tight-Binding과 DFT는 무슨 관계인가</h2>
+  <p>TB에서 하는 일은 ① 원자마다 오비탈 몇 개를 <b>기저</b>로 고르고 ② onsite 에너지 ε와 hopping t를
+  <b>사람이 정한 뒤</b> ③ k마다 H(k)를 대각화해 밴드 E<sub>n</sub>(k)를 얻는 것입니다.</p>
+  <p>DFT도 마지막 단계(대각화해서 밴드 얻기)는 같습니다. 차이는 <b>ε와 t에 해당하는 것을 사람이 정하지 않고,
+  원자 종류와 좌표만으로 양자역학에서 계산한다</b>는 점입니다. 그래서 <em>ab initio</em>(제일원리) 계산이라고 부릅니다.</p>
+  <div class="box tb"><span class="tag">TB 배경지식 연결</span>
+  CrO₂의 밴드 그림(17장)을 TB 눈으로 보면: E<sub>F</sub> 근처 띠는 Cr 3d(t<sub>2g</sub>)와 O 2p가 섞인 띠,
+  −2 eV 아래는 O 2p가 주성분인 띠입니다. TB로 이걸 재현하려면 Cr d–O p hopping과 스핀마다 다른 onsite
+  에너지(교환 분열)를 넣어야 하는데, DFT는 그 값을 스스로 정해 줍니다.</div>
+</section>
+
+<section id="sec1">
+  <span class="kicker">Chapter 1</span>
+  <h2>Hohenberg-Kohn 정리 — 파동함수 대신 밀도</h2>
+  <p>CrO₂ 셀 하나(Cr 2개 + O 4개)의 전자는 의사퍼텐셜로 코어를 빼도 수십 개입니다. N전자 파동함수
+  Ψ(r₁,…,r<sub>N</sub>)는 3N차원 함수라서 직접 다룰 수 없습니다.</p>
+  <p>Hohenberg-Kohn 정리(1964)는 <b>바닥상태의 모든 성질이 3차원 전자밀도 n(r) 하나로 결정된다</b>는 것,
+  그리고 바닥상태 밀도는 에너지 범함수 E[n]을 최소로 만드는 밀도라는 것을 보였습니다.
+  스핀이 있는 계에서는 n<sub>↑</sub>(r), n<sub>↓</sub>(r) 두 밀도를 씁니다(11장).</p>
+</section>
+
+<section id="sec2">
+  <span class="kicker">Chapter 2</span>
+  <h2>Kohn-Sham 방정식 — 가짜 비상호작용계</h2>
+  <div class="eq">[ −½∇² + V<sub>ext</sub>(r) + V<sub>H</sub>[n](r) + V<sub>xc</sub>[n](r) ] ψ<sub>i</sub>(r) = ε<sub>i</sub> ψ<sub>i</sub>(r)</div>
+  <p>상호작용하는 전자계를 "같은 밀도를 갖는 비상호작용 전자계"로 바꿔 놓은 1전자 방정식입니다.
+  V<sub>H</sub>는 전자들의 평균 정전기 반발, V<sub>xc</sub>는 나머지 양자 효과(교환·상관) 전부를 담은 항입니다.
+  ε<sub>i</sub>를 k마다 늘어놓은 것이 우리가 그리는 "밴드"입니다.</p>
+  <div class="box warn"><span class="tag">주의</span> Kohn-Sham 고유값은 엄밀히 준입자 에너지가 아닙니다.
+  그래서 갭 크기는 실험과 어긋날 수 있습니다(5장). 하지만 "어느 스핀이 E<sub>F</sub>를 지나는가" 같은
+  위상적·정성적 특징은 대체로 믿을 만합니다.</div>
+</section>
+
+<section id="sec3">
+  <span class="kicker">Chapter 3</span>
+  <h2>기저 — 평면파와 cutoff</h2>
+  <p>TB는 원자 오비탈을 기저로 쓰지만, Quantum ESPRESSO는 <b>평면파</b> e<sup>i(k+G)·r</sup>를 씁니다.
+  운동에너지 ½|k+G|²가 <code>ecutwfc</code>보다 작은 평면파만 남깁니다. 밀도는 파동함수의 제곱이라 더 넓은
+  범위가 필요해서 <code>ecutrho</code>를 따로 둡니다.</p>
+  <table>
+    <tr><th>파라미터</th><th>CrO₂ 값</th><th>이유</th></tr>
+    <tr><td><code>ecutwfc</code></td><td>50 Ry</td><td>SSSP 권장값 중 큰 쪽(O)</td></tr>
+    <tr><td><code>ecutrho</code></td><td>400 Ry (8배)</td><td>ultrasoft/PAW 의사퍼텐셜은 8~12배 필요</td></tr>
+  </table>
+</section>
+
+<section id="sec4">
+  <span class="kicker">Chapter 4</span>
+  <h2>Pseudopotential — 코어 전자 치우기</h2>
+  <p>화학결합에 참여하지 않는 코어 전자와 원자핵을 하나의 부드러운 유효 퍼텐셜로 대체합니다.
+  코어 근처의 급격한 진동이 사라져 평면파 수가 크게 줄어듭니다.</p>
+  <ul>
+    <li>Cr: <code>cr_pbe_v1.5.uspp.F.UPF</code> (ultrasoft, 3s3p 반코어 포함)</li>
+    <li>O: <code>O.pbe-n-kjpaw_psl.0.1.UPF</code> (PAW)</li>
+  </ul>
+  <p>둘 다 SSSP efficiency 세트(검증된 조합)이며 Cr₂O₃·CrO 편과 같은 파일입니다. 그래서 편끼리 같은 기준으로 비교할 수 있습니다.</p>
+</section>
+
+<section id="sec5">
+  <span class="kicker">Chapter 5</span>
+  <h2>교환-상관 범함수 (PBE)</h2>
+  <p>V<sub>xc</sub>의 정확한 형태는 모릅니다. 우리는 GGA 계열의 <b>PBE</b>를 씁니다.
+  PBE의 잘 알려진 경향은 두 가지입니다.</p>
+  <ul>
+    <li><b>격자를 실제보다 약간 크게 선호</b>합니다. 그래서 실험 격자에 고정하면 "더 늘어나고 싶다"는
+    양(+)의 압력이 남습니다. CrO₂에서 +26 kbar가 나온 이유입니다(18장).</li>
+    <li><b>국소화된 d 전자의 자기상호작용 오차</b> 때문에 d 띠를 너무 넓고 섞이게 만들고, 절연체의 갭을 과소평가합니다.
+    이걸 보정하는 것이 DFT+U(12장)입니다.</li>
+  </ul>
+</section>
+
+<section id="sec6">
+  <span class="kicker">Chapter 6</span>
+  <h2>Brillouin zone과 k-point — 루틸 셀에 맞추기</h2>
+  <p>총에너지와 밀도는 BZ 전체 적분이 필요해서 Monkhorst-Pack 격자로 나눕니다.
+  실공간 격자가 짧은 방향일수록 역공간이 넓으므로 k점을 더 촘촘히 잡아야 같은 밀도가 됩니다.</p>
+  <table>
+    <tr><th>단계</th><th>k 격자</th><th>대칭으로 줄어든 점 수</th></tr>
+    <tr><td>scf</td><td>8 × 8 × 12</td><td>—</td></tr>
+    <tr><td>nscf (DOS용)</td><td>14 × 14 × 20</td><td>396점</td></tr>
+    <tr><td>bands (경로)</td><td>Γ–X–M–Γ–Z–R–A–Z | X–R | M–A, 구간당 30점</td><td>330점</td></tr>
+  </table>
+  <div class="box tb"><span class="tag">TB 배경지식 연결</span>
+  루틸은 정방정계로 a = b = 4.421 Å, c = 2.916 Å입니다. c가 a보다 짧으니 k<sub>z</sub> 방향에 k점을 더 줍니다(8:8:12 ≈ 1/a : 1/a : 1/c).
+  CrO 셀(c가 긴 경우)에서 kpts=(6,6,2)로 정반대 선택을 했던 것과 같은 원리입니다.
+  밴드 경로의 "Z|X"처럼 세로줄로 붙은 이름은 경로가 끊겼다가 다른 점에서 다시 시작한다는 뜻입니다.</div>
+</section>
+
+<section id="sec7">
+  <span class="kicker">Chapter 7</span>
+  <h2>smearing — CrO₂는 금속이다</h2>
+  <p>절연체는 E<sub>F</sub>가 갭 안에 있어 점유가 0 또는 1로 깔끔하지만, 금속은 E<sub>F</sub>에서 띠가 잘리므로
+  k점 사이에서 점유가 계단처럼 튑니다. 그대로 두면 적분이 출렁이고 SCF가 진동합니다.
+  그래서 계단을 폭 <code>degauss</code>만큼 부드럽게 뭉갭니다.</p>
+  <ul>
+    <li>CrO₂는 다수 스핀 쪽이 금속이므로 smearing이 필수입니다(소수 스핀만 보면 절연체지만 계산은 두 스핀을 함께 풉니다).</li>
+    <li><code>smearing='mv'</code>(Marzari-Vanderbilt cold smearing): 총에너지가 degauss에 덜 민감합니다.</li>
+    <li><code>degauss=0.01 Ry</code> ≈ 0.14 eV. 소수 스핀 갭(약 1.7 eV)보다 충분히 작아서 갭을 흐리지 않습니다.</li>
+  </ul>
+</section>
+
+<section id="sec8">
+  <span class="kicker">Chapter 8</span>
+  <h2>SCF 사이클</h2>
+  <ol class="plain">
+    <li>밀도 추측 n₀ → 퍼텐셜 V<sub>H</sub>+V<sub>xc</sub> 구성 → Kohn-Sham 방정식 풀기</li>
+    <li>새 밀도 n₁ 계산 → 옛 밀도와 섞기(<code>mixing_beta=0.4</code>) → 반복</li>
+    <li>에너지 변화가 <code>conv_thr=1e-8</code> Ry 아래면 종료</li>
+  </ol>
+  <p>CrO₂ U=0은 14회, U=3은 16회에 수렴했습니다. 원자 6개짜리 작은 셀이라 6코어로 scf가 약 2분입니다.</p>
+  <div class="box tb"><span class="tag">TB 배경지식 연결</span>
+  TB는 H(k)를 한 번 대각화하면 끝이지만, DFT는 해밀토니안이 밀도에 의존하므로 "밀도 → H → 밀도"가
+  자기 자신과 일치할 때까지 반복합니다. 평균장 Hubbard 모델을 자기일관하게 푸는 것과 같은 구조입니다.</div>
+</section>
+
+<section id="sec9">
+  <span class="kicker">Chapter 9</span>
+  <h2>단위계</h2>
+  <table>
+    <tr><th>환산</th><th>값</th></tr>
+    <tr><td>1 Ry</td><td>13.6057 eV</td></tr>
+    <tr><td>1 Bohr</td><td>0.52918 Å</td></tr>
+    <tr><td>1 GPa</td><td>10 kbar</td></tr>
+  </table>
+  <div class="box warn">총에너지 절대값(예: −517.92 Ry)은 의사퍼텐셜마다 기준이 달라 의미가 없습니다.
+  의미 있는 것은 같은 조건끼리의 <b>차이</b>뿐입니다. 특히 U가 다른 계산끼리는 총에너지를 비교하면 안 됩니다(16장).</div>
+</section>
+
+<section id="sec10">
+  <span class="kicker">Chapter 10</span>
+  <h2>워크플로우 — scf → nscf → projwfc → bands</h2>
+  <table>
+    <tr><th>단계</th><th>하는 일</th><th>CrO₂에서 얻은 것</th></tr>
+    <tr><td><code>pw.x scf</code></td><td>밀도를 자기일관하게 확정</td><td>총 자화, 자리별 모멘트, 압력, E<sub>F</sub></td></tr>
+    <tr><td><code>pw.x nscf</code></td><td>밀도 고정, 촘촘한 k에서 고유값</td><td>DOS 재료</td></tr>
+    <tr><td><code>projwfc.x</code></td><td>파동함수를 원자 궤도에 투영</td><td>스핀별 총 DOS, Cr d / O p PDOS</td></tr>
+    <tr><td><code>pw.x bands</code></td><td>밀도 고정, 고대칭 경로 위 고유값</td><td>밴드 구조</td></tr>
+    <tr><td><code>bands.x</code> ×2</td><td>밴드 정리(spin_component=1, 2)</td><td>다수·소수 스핀 밴드를 따로 그림</td></tr>
+  </table>
+  <p>코드: <code>materials/05_cro2/cro2_electronic.py</code> (<code>--u 0</code>, <code>--u 3</code>).</p>
+</section>
+
+<section id="sec11">
+  <span class="kicker">Chapter 11</span>
+  <h2>자성 — nspin=2와 강자성</h2>
+  <p><code>nspin=2</code>로 n<sub>↑</sub>, n<sub>↓</sub>를 따로 풉니다. 시작값으로 두 Cr에 같은 방향 모멘트를 주면
+  (<code>starting_magnetization</code>, QE는 1을 넘는 값을 1로 자릅니다) 강자성(FM) 해로 수렴합니다.</p>
+  <ul>
+    <li><b>강자성</b>: 모든 Cr 스핀이 같은 방향. 다수·소수 스핀 밴드가 교환 분열만큼 어긋납니다.</li>
+    <li>Cr₂O₃·NiO(반강자성)나 CrO(알터마그네틱)와 달리 CrO₂는 단순 강자성이라 자기 슈퍼셀이 필요 없습니다.
+    루틸 원시셀(Cr 2개)을 그대로 씁니다.</li>
+  </ul>
+  <div class="box warn"><span class="tag">헷갈리기 쉬운 점 — 모멘트 숫자 두 가지</span>
+  <b>총 자화</b>(4.00 μB/셀)는 셀 전체 n<sub>↑</sub>−n<sub>↓</sub>의 적분이라 정확히 정의됩니다.
+  <b>자리별 모멘트</b>(Cr 1.74 μB)는 원자 주변 구 안에서만 적분한 값이라 구 반지름에 따라 달라집니다.
+  O 자리에 −0.07 μB씩 반대 방향 모멘트가 있고, 구 바깥 영역도 있어서 "Cr 1.74 × 2 ≠ 4.00"입니다.
+  실험의 2 μB/Cr와 비교할 숫자는 <b>총 자화 ÷ Cr 수 = 2.00</b>입니다.</div>
+</section>
+
+<section id="sec12">
+  <span class="kicker">Chapter 12</span>
+  <h2>DFT+U — Hubbard 모델 덧붙이기</h2>
+  <div class="eq">H<sub>Hubbard</sub> = − t Σ<sub>⟨i,j⟩,σ</sub> c<sub>iσ</sub><sup>†</sup>c<sub>jσ</sub> + U Σ<sub>i</sub> n<sub>i↑</sub> n<sub>i↓</sub></div>
+  <p>DFT+U는 DFT가 만든 띠 위에, 지정한 궤도(여기서는 Cr 3d)에만 Hubbard U 항을 평균장으로 덧붙입니다.
+  효과는 "점유된 d 궤도는 더 깊게, 빈 d 궤도는 더 높게" 밀어 국소화를 강하게 만드는 것입니다.</p>
+  <ul>
+    <li>입력: <code>HUBBARD (ortho-atomic)</code> 카드에 <code>U Cr-3d 3.0</code>. U=0일 때는 카드를 아예 넣지 않습니다.</li>
+    <li>CrO 편에서 배운 것: U 숫자는 <b>투영 궤도(projector) 정의에 따라 세기가 달라지는 코드 종속 값</b>입니다.
+    문헌의 "U = 3 eV"(LSDA+U, 다른 코드)를 QE ortho-atomic에 넣으면 같은 세기라는 보장이 없습니다.</li>
+  </ul>
+</section>
+
+<section id="sec13">
+  <span class="kicker">Chapter 13 — NEW</span>
+  <h2>반금속이란</h2>
+  <p>보통 강자성 금속(Fe, Ni)은 다수·소수 스핀 띠가 둘 다 E<sub>F</sub>를 지납니다. <b>반금속(half-metal)</b>은
+  <b>한쪽 스핀은 금속, 다른 쪽 스핀은 절연체</b>인 물질입니다. 1983년 de Groot가 NiMnSb에서 처음 제안했고,
+  CrO₂는 1986년 Schwarz의 밴드 계산으로 반금속이 예측되었습니다.</p>
+  <h3>13.1 스핀 분극</h3>
+  <div class="eq">P = [ N<sub>↑</sub>(E<sub>F</sub>) − N<sub>↓</sub>(E<sub>F</sub>) ] / [ N<sub>↑</sub>(E<sub>F</sub>) + N<sub>↓</sub>(E<sub>F</sub>) ]</div>
+  <p>반금속은 N<sub>↓</sub>(E<sub>F</sub>) = 0이므로 P = 100%입니다. 전류가 한 스핀으로만 흐르므로
+  자기 터널 접합·스핀 주입 소자에서 이상적인 재료로 주목받았습니다. CrO₂는 실험으로 확인된 P가 가장 높은 물질 중 하나입니다(98.4%, 18장).</p>
+  <h3>13.2 반금속이면 총 자화가 정수가 된다</h3>
+  <p>소수 스핀에 갭이 있으면 소수 스핀 전자 수 N<sub>↓</sub>는 "갭 아래 띠 개수"로 정수입니다. 전체 전자 수 N도 정수이므로
+  N<sub>↑</sub> = N − N<sub>↓</sub> 역시 정수, 따라서 총 자화 N<sub>↑</sub> − N<sub>↓</sub>가 <b>정확히 정수</b>가 됩니다.
+  우리 계산의 총 자화가 4.00 μB/셀(= 2.00 μB/Cr)로 딱 떨어진 것은 반금속의 지문입니다. 보통 금속인 Fe는 2.2 μB처럼 정수가 아닙니다.</p>
+  <h3>13.3 반금속 갭(spin-flip gap)</h3>
+  <p>소수 스핀 갭 안 어디에 E<sub>F</sub>가 있는지도 중요합니다. E<sub>F</sub>에서 소수 스핀 띠 가장자리까지의 가까운 쪽 거리를
+  반금속 갭이라 부르며, 이게 작으면 온도·결함·표면에서 반금속성이 쉽게 깨집니다.
+  U=0 결과: 소수 스핀 띠가 E<sub>F</sub> 아래 −1.04 eV, 위 +0.66 eV에서 시작 → 반금속 갭 ≈ 0.66 eV(전도띠 쪽).</p>
+</section>
+
+<section id="sec14">
+  <span class="kicker">Chapter 14 — NEW</span>
+  <h2>루틸 CrO₂의 구조와 d 궤도</h2>
+  <h3>14.1 결정 구조</h3>
+  <table>
+    <tr><th>항목</th><th>값</th></tr>
+    <tr><td>공간군</td><td>P4₂/mnm (#136), 루틸(TiO₂와 같은 구조)</td></tr>
+    <tr><td>격자</td><td>a = b = 4.421 Å, c = 2.916 Å (실험값, 고정)</td></tr>
+    <tr><td>원자 위치</td><td>Cr (0,0,0), (½,½,½) / O (u,u,0) 등 4자리, u = 0.3024</td></tr>
+    <tr><td>셀 구성</td><td>Cr₂O₄ = 6원자</td></tr>
+  </table>
+  <p>각 Cr은 O 6개로 된 팔면체 안에 있고, 팔면체들이 <b>c축을 따라 모서리를 공유하며 사슬</b>을 이룹니다.
+  사슬 안 Cr–Cr 거리는 c = 2.92 Å로 짧고, 사슬끼리는 꼭짓점을 공유합니다.
+  TiO₂ 기판 위에서 CrO₂가 잘 자라는 이유가 바로 같은 루틸 구조이기 때문입니다(TiO₂ a = 4.594, c = 2.959 Å 대비 CrO₂가 a −3.8%, c −1.5% 작음).</p>
+  <h3>14.2 Cr⁴⁺ = d², 그리고 t<sub>2g</sub> 분열</h3>
+  <ul>
+    <li>O²⁻ 두 개 → Cr은 4+ → 3d 전자 2개(d²).</li>
+    <li>팔면체 결정장: d 다섯 개가 아래 t<sub>2g</sub>(3개)와 위 e<sub>g</sub>(2개)로 나뉩니다. d² 두 전자는 t<sub>2g</sub>에 들어갑니다.</li>
+    <li>루틸 팔면체는 완전한 정팔면체가 아니라 찌그러져 있어, t<sub>2g</sub>가 다시
+      <b>하나의 좁은 궤도(사슬 방향으로 σ형 겹침이 약한 xy형)</b>와 <b>두 개의 넓은 궤도(yz±zx형, O p와 강하게 섞임)</b>로 갈라집니다.</li>
+    <li>Hund 규칙으로 두 전자 모두 스핀 업. 그래서 Cr당 2 μB.</li>
+  </ul>
+  <div class="box tb"><span class="tag">TB 배경지식 연결</span>
+  좁은 띠 하나 + 넓은 띠 둘이라는 그림은 TB로 그대로 표현할 수 있습니다. 좁은 띠는 hopping이 작은 궤도,
+  넓은 띠는 O p를 매개로 hopping이 큰 궤도입니다. DOS(17장)에서 E<sub>F</sub> 바로 아래 −0.6 eV 근처의
+  날카로운 Cr d 봉우리가 좁은 띠, E<sub>F</sub>를 넓게 가로지르는 띠가 넓은 띠에 해당합니다.</div>
+</section>
+
+<section id="sec15">
+  <span class="kicker">Chapter 15 — NEW</span>
+  <h2>왜 강자성·반금속인가 — 자기 도핑 이중교환</h2>
+  <p>Korotin·Anisimov 등(PRL 80, 4305, 1998)의 LSDA+U 계산이 제시한 표준 그림은 다음과 같습니다.</p>
+  <ol class="plain">
+    <li><b>국소 스핀</b>: 좁은 t<sub>2g</sub> 궤도에 전자 1개가 거의 국소화되어 Cr마다 S = ½짜리 "코어 스핀"을 만듭니다.</li>
+    <li><b>순회 전자</b>: 나머지 전자 1개는 넓은 궤도에 들어가는데, 이 띠는 O 2p와 강하게 섞여 E<sub>F</sub>를 가로지릅니다.</li>
+    <li><b>자기 도핑(self-doping)</b>: O 2p 띠의 꼭대기가 E<sub>F</sub> 위로 살짝 올라와 O 2p에 정공이 생깁니다.
+    즉 "Cr⁴⁺ d²"라는 형식 원자가와 달리 실제로는 일부 전자가 O에서 Cr로 넘어간 상태(d²⁺δ L̲<sup>δ</sup>)입니다.</li>
+    <li><b>이중교환</b>: 순회 전자는 Hund 결합 때문에 코어 스핀과 같은 방향일 때만 이웃 Cr로 쉽게 뛸 수 있습니다.
+    그래서 이웃 코어 스핀이 모두 정렬될 때(강자성) 운동에너지가 가장 낮아집니다. 망간 산화물(LaSrMnO₃)의 강자성과 같은 메커니즘입니다.</li>
+    <li><b>반금속</b>: 교환 분열이 커서 소수 스핀 t<sub>2g</sub> 띠가 통째로 E<sub>F</sub> 위로, O 2p 띠는 E<sub>F</sub> 아래로 밀려
+    소수 스핀에는 E<sub>F</sub>에 상태가 없습니다.</li>
+  </ol>
+  <div class="box good"><span class="tag">우리 계산에서 확인한 것</span>
+  E<sub>F</sub>에서 다수 스핀 PDOS를 나누면 U=0에서 Cr d 0.94, O p 0.50 states/eV/셀로 <b>O p가 약 35%</b>를 차지합니다.
+  U=3에서는 Cr d 0.36, O p 0.53으로 O p 비중이 60%까지 커집니다. E<sub>F</sub>의 상태가 순수한 Cr d가 아니라
+  O p와 크게 섞여 있다는 점이 자기 도핑 그림과 맞습니다. O 자리의 작은 반대 방향 모멘트(−0.07 μB)도
+  O p가 Cr d와 섞이며 생기는 스핀 분극입니다.</div>
+  <h3>15.1 CrO₂는 알터자성인가? — 계산으로 확인 (2026-12-09)</h3>
+  <p>같은 루틸 구조의 RuO₂는 대표적인 알터자성 물질입니다. 모서리 금속과 중심 금속의 스핀이 반대이고,
+  두 자리가 4₂ 나선축(회전 + 반 병진)으로 이어지기 때문입니다. CrO₂도 같은 배열을 가정해 계산해 봤습니다
+  (<code>cro2_afm_check.py</code>, 강자성 계산과 격자·k·cutoff 동일).</p>
+  <table>
+    <tr><th>U</th><th>E(RuO₂형 AFM) − E(FM)</th><th>AFM에서 스핀 갈라짐</th></tr>
+    <tr><td>0 eV</td><td><b>+175 meV/Cr</b> (강자성이 훨씬 안정)</td><td>Γ–M 0.60 eV, Z–A 0.46 eV, 나머지 구간 0.00</td></tr>
+    <tr><td>3 eV</td><td><b>+240 meV/Cr</b></td><td>Γ–M 0.79 eV, Z–A 0.52 eV, 나머지 0.01</td></tr>
+  </table>
+  <div class="box warn"><span class="tag">결론</span>
+  만약 CrO₂가 RuO₂형으로 스핀을 배열한다면 알터자성의 지문(대각 방향 Γ–M·Z–A에서만 스핀 갈라짐, 다른 방향은 겹침)이
+  그대로 나타납니다. 하지만 그 배열은 강자성보다 Cr당 0.17~0.24 eV나 높아서 실제로는 생기지 않습니다(실온 열에너지 약 0.026 eV).
+  <b>벌크 CrO₂의 바닥상태는 강자성 반금속</b>이며, 실험(포화 자화 2 μB/Cr, 큐리 온도 약 390 K)과 문헌도 모두 같습니다.
+  이 프로젝트에서 알터자성인 물질은 <b>CrO(AFM3*)</b>와 <b>Cr₂O 단층</b>이고, CrO₂ 쪽 알터자성 예측은
+  (CrO₂)₁/(TaO₂)₂ 초격자에 변형을 준 경우 정도입니다(arXiv 2509.21741).</div>
+</section>
+
+<section id="sec16">
+  <span class="kicker">Chapter 16 — NEW</span>
+  <h2>금속에서 U 고르기 — U=0 vs U=3</h2>
+  <p>Cr₂O₃·NiO 같은 절연체는 "갭을 실험에 맞추는 U" 또는 hp.x로 U를 정할 수 있었습니다.
+  CrO₂는 금속이라 맞출 갭이 없고, 문헌 값도 두 갈래로 나뉩니다.</p>
+  <table>
+    <tr><th>근거</th><th>U</th><th>내용</th></tr>
+    <tr><td>Korotin 1998 (LSDA+U)</td><td>3 eV</td><td>국소 스핀 그림을 처음 제시. 다만 LSDA 기반, 다른 코드</td></tr>
+    <tr><td>ARPES·광학 비교 연구 (종합 보고서 6.6절)</td><td>GGA에서 U<sub>eff</sub> ≈ 0~0.4 eV</td><td>U를 키우면 띠 폭·E<sub>F</sub> 근처 구조가 실험과 멀어짐. 상관은 약한 편</td></tr>
+  </table>
+  <p>그래서 <b>U=0을 본 계산</b>, <b>U=3을 비교용</b>으로 돌렸습니다.</p>
+  <table>
+    <tr><th>항목</th><th>U = 0</th><th>U = 3</th><th>읽는 법</th></tr>
+    <tr><td>총 자화</td><td>4.00 μB/셀</td><td>4.00</td><td>둘 다 반금속이라 정수(13.2절)</td></tr>
+    <tr><td>Cr 자리 모멘트</td><td>1.74 μB</td><td>1.97</td><td>U가 d를 더 국소화</td></tr>
+    <tr><td>O 자리 모멘트</td><td>−0.07</td><td>−0.19</td><td>Cr 모멘트가 커진 만큼 O가 보상 → 총합은 4로 고정</td></tr>
+    <tr><td>소수 스핀 갭</td><td>−1.04 ~ +0.66 eV (1.7 eV)</td><td>−0.78 ~ +2.24 eV (3.0 eV)</td><td>U가 빈 소수 스핀 d를 위로 밀어 올림</td></tr>
+    <tr><td>E<sub>F</sub>의 다수 스핀 DOS</td><td>1.46</td><td>0.90</td><td>U가 다수 스핀 d를 E<sub>F</sub>에서 끌어내림</td></tr>
+    <tr><td>실험 격자에서의 압력</td><td>+26 kbar</td><td>+85 kbar</td><td>U가 결합을 더 늘리려 함 → 실험 격자와 더 멀어짐</td></tr>
+  </table>
+  <div class="box warn"><span class="tag">판단</span>
+  두 값 모두 반금속이라는 정성적 결론은 같습니다. 하지만 U=3은 압력이 3배 넘게 커져 실험 구조와 덜 맞고,
+  소수 스핀 갭도 크게 벌어집니다. 문헌의 "GGA에서는 U가 작아야 맞는다"는 결론과 일치하므로 <b>U=0을 대표값으로 씁니다</b>.
+  U가 다른 두 계산의 총에너지(−517.92 vs −517.58 Ry)는 해밀토니안 자체가 달라 비교하면 안 됩니다.</div>
+</section>
+
+<section id="sec17">
+  <span class="kicker">Chapter 17 — NEW</span>
+  <h2>결과 읽기 — 밴드·DOS 그림</h2>
+  <p><img src="01_electronic_u0/bands_dos.png" alt="CrO2 U=0 밴드와 스핀별 DOS" style="max-width:100%;border:1px solid #dfe3e8;border-radius:8px"/></p>
+  <p style="font-size:13px;color:#5b6670">그림은 NAS의 <code>DFT\CrO2\01_electronic_u0\bands_dos.png</code>를 불러옵니다. U=3 그림은 <code>01_electronic_u3\</code>에 있습니다.</p>
+  <h3>17.1 왼쪽 밴드 그림</h3>
+  <ul>
+    <li>빨간 실선 = 다수 스핀(업), 파란 점선 = 소수 스핀(다운), 초록 점선 = E<sub>F</sub>(0 eV).</li>
+    <li><b>E<sub>F</sub>를 지나는 선은 빨간 선뿐</b>입니다. 파란 선은 −1 eV 아래와 +0.7 eV 위에만 있고 그 사이는 비어 있습니다. 이게 반금속입니다.</li>
+    <li>Z–R–A 구간처럼 띠가 두 개씩 겹쳐 보이는 곳은 루틸의 비공형 대칭(나선축·미끄럼면) 때문에 BZ 경계면에서 띠가 두 겹으로 붙는 경우가 많습니다.
+    겹친 점선은 무늬가 어긋나 실선처럼 보일 수 있습니다.</li>
+  </ul>
+  <h3>17.2 오른쪽 DOS 그림</h3>
+  <ul>
+    <li>오른쪽(+)이 다수 스핀, 왼쪽(−)이 소수 스핀입니다. 보라색 = Cr d, 주황색 = O p.</li>
+    <li>−2 eV 아래: O p가 주성분인 결합 띠(양 스핀 모두).</li>
+    <li>−1.5 ~ +1 eV: 다수 스핀 Cr t<sub>2g</sub>. −0.6 eV 근처 날카로운 봉우리가 14장의 좁은 띠.</li>
+    <li>+1 ~ +3 eV 소수 스핀: 비어 있는 소수 스핀 t<sub>2g</sub>(교환 분열로 위로 밀린 것).</li>
+    <li>E<sub>F</sub>에서 소수 스핀 DOS가 정확히 0 → P = 100%.</li>
+  </ul>
+  <div class="box tb"><span class="tag">TB 배경지식 연결</span>
+  다수·소수 스핀 t<sub>2g</sub> 봉우리 사이 간격(약 3 eV)이 교환 분열 Δ<sub>ex</sub>입니다. Stoner 모델에서 Δ<sub>ex</sub> = I·m
+  (I는 Stoner 상수, m은 모멘트)이므로, TB에서 스핀마다 onsite 에너지를 ±Δ<sub>ex</sub>/2만큼 옮기면 이 그림의 큰 틀을 재현할 수 있습니다.</div>
+</section>
+
+<section id="sec18">
+  <span class="kicker">Chapter 18 — NEW</span>
+  <h2>실험과 비교, 그리고 이 계산의 한계</h2>
+  <table>
+    <tr><th>항목</th><th>계산 (U=0)</th><th>실험·문헌</th><th>판정</th></tr>
+    <tr><td>모멘트</td><td>2.00 μB/Cr</td><td>약 2 μB/Cr (포화 자화)</td><td>일치</td></tr>
+    <tr><td>스핀 분극</td><td>100%</td><td>98.4% (Anguelouch 2001, 에피 박막)</td><td>일치(아래 한계 참고)</td></tr>
+    <tr><td>반금속 여부</td><td>반금속</td><td>반금속 (Schwarz 1986 예측 이후 다수 확인)</td><td>일치</td></tr>
+    <tr><td>격자</td><td>실험값 고정, 압력 +26 kbar</td><td>a 4.421, c 2.916 Å</td><td>PBE의 과팽창 경향(5장)</td></tr>
+  </table>
+  <h3>이 계산이 다루지 않은 것</h3>
+  <ul>
+    <li><b>스핀-궤도 결합(SOC)</b>을 넣지 않았습니다. SOC는 업·다운 스핀을 약하게 섞으므로 실제 P는 100%보다 조금 낮아집니다. 실험의 98.4%와의 차이 일부가 여기서 옵니다.</li>
+    <li><b>유한 온도</b>: 계산은 0 K입니다. 큐리 온도(약 390 K)에 가까워지면 스핀 요동(magnon)으로 분극이 크게 떨어집니다.</li>
+    <li><b>구조 이완 없음</b>: 실험 격자에 고정했습니다. 압력 26 kbar는 "PBE가 원하는 격자가 실험보다 약간 크다"는 뜻이며, 전자구조의 정성적 결론은 바꾸지 않습니다.</li>
+    <li><b>표면·계면·기판 변형</b>: 벌크 계산입니다. 실제 박막(TiO₂ 위)은 변형과 표면 Cr₂O₃층이 있어 측정 분극에 영향을 줍니다.</li>
+    <li><b>U의 코드 종속성</b>: U=3 비교는 문헌과 같은 숫자를 넣었다는 뜻일 뿐, 같은 세기라는 보장은 없습니다(12장).</li>
+  </ul>
+</section>
+
+<section id="sec19">
+  <span class="kicker">Chapter 19</span>
+  <h2>우리가 한 계산 ↔ 이론 매핑표</h2>
+  <table>
+    <tr><th>계산</th><th>관련 장</th><th>확인한 결과</th></tr>
+    <tr><td>Si SCF</td><td>3, 4, 7, 8장</td><td>툴체인 검증</td></tr>
+    <tr><td>Cr₂O₃ SCF/U 스캔/DOS/밴드/hp.x</td><td>11, 12장</td><td>반강자성 절연체, U를 스스로 산출</td></tr>
+    <tr><td>NiO (자기 슈퍼셀)</td><td>11, 12장</td><td>charge-transfer 절연체</td></tr>
+    <tr><td>CrO AFM3*</td><td>11, 12장</td><td>알터마그네틱 스핀 분리, U 코드 종속성 발견</td></tr>
+    <tr><td><b>CrO₂ quick 시험 (U=0, 성긴 k, 1코어)</b></td><td>6, 10장</td><td>워크플로우·그림 사전 검증, 반금속 재현(9분)</td></tr>
+    <tr><td><b>CrO₂ U=0 전자구조</b></td><td>13~15, 17장</td><td>총 자화 4.00 μB/셀, P = 100%, 소수 스핀 갭 −1.04 ~ +0.66 eV, E<sub>F</sub>의 O p 35%</td></tr>
+    <tr><td><b>CrO₂ U=3 전자구조</b></td><td>12, 16장</td><td>반금속 유지, 갭 3.0 eV로 확대, 압력 85 kbar → 과한 U로 판단</td></tr>
+  </table>
+</section>
+
+<section id="sec20">
+  <span class="kicker">Chapter 20</span>
+  <h2>미니 용어집</h2>
+  <table>
+    <tr><th>용어</th><th>한 줄 설명</th></tr>
+    <tr><td>DFT</td><td>전자밀도로 다전자 문제를 3차원 문제로 줄이는 이론</td></tr>
+    <tr><td>Kohn-Sham 방정식</td><td>상호작용계를 같은 밀도의 비상호작용계로 바꾼 1전자 방정식</td></tr>
+    <tr><td>ecutwfc / ecutrho</td><td>파동함수 / 밀도용 평면파 에너지 상한</td></tr>
+    <tr><td>PBE (GGA)</td><td>우리가 쓰는 교환-상관 근사. 격자 과대, 갭 과소 경향</td></tr>
+    <tr><td>smearing (mv)</td><td>금속의 계단형 점유를 부드럽게 해 BZ 적분 안정화</td></tr>
+    <tr><td>nspin = 2</td><td>업·다운 스핀 밀도를 따로 푸는 스핀 분극 계산</td></tr>
+    <tr><td>DFT+U</td><td>Cr 3d 같은 국소 궤도에 Hubbard U를 덧붙이는 보정</td></tr>
+    <tr><td>반금속</td><td>한 스핀은 금속, 다른 스핀은 절연체인 물질</td></tr>
+    <tr><td>스핀 분극 P</td><td>E<sub>F</sub>에서 두 스핀 상태밀도의 비대칭 정도</td></tr>
+    <tr><td>반금속 갭</td><td>E<sub>F</sub>에서 소수 스핀 띠 가장자리까지의 가까운 거리</td></tr>
+    <tr><td>t<sub>2g</sub> / e<sub>g</sub></td><td>팔면체 결정장에서 갈라진 d 궤도의 아래 3개 / 위 2개</td></tr>
+    <tr><td>자기 도핑</td><td>O 2p 띠가 E<sub>F</sub>를 넘어 O에 정공이 생기는 현상</td></tr>
+    <tr><td>이중교환</td><td>순회 전자가 스핀이 정렬된 이웃으로만 쉽게 뛰어 강자성을 만드는 메커니즘</td></tr>
+    <tr><td>루틸</td><td>TiO₂ 구조. 모서리 공유 팔면체 사슬이 c축을 따라 늘어선 정방정계</td></tr>
+    <tr><td>PDOS</td><td>상태밀도를 원자·궤도별로 나눈 것</td></tr>
+  </table>
+</section>
+
+<section id="sec21">
+  <span class="kicker">Chapter 21</span>
+  <h2>다음 단계</h2>
+  <ul>
+    <li><b>격자 이완(vc-relax)</b>: PBE 평형 격자를 구해 압력 26 kbar를 없애고, 반금속 갭이 격자에 얼마나 민감한지 확인.</li>
+    <li><b>TiO₂ 기판 변형</b>: a를 TiO₂(4.594 Å)에 맞춰 늘린 CrO₂로 반금속 갭과 모멘트 변화 계산 — 실제 박막(HJ 시료들, Nb:TiO₂(001))과 직접 연결.</li>
+    <li><b>U 작은 값 스캔</b>(0, 0.4, 1 eV): 문헌의 U<sub>eff</sub> ≈ 0.4 eV에서 결과가 U=0과 얼마나 다른지.</li>
+    <li><b>SOC 포함</b>: 실제 스핀 분극이 100%에서 얼마나 내려가는지.</li>
+    <li><b>Cr₂O₃와의 비교</b>: XPS에서 Cr³⁺(Cr₂O₃)와 CrO₂를 가를 때 쓸 수 있는 전자구조 차이(금속 vs 절연체, E<sub>F</sub> 근처 상태) 정리.</li>
+  </ul>
+</section>
+
+<footer>
+  <p>이 문서는 CrO₂ 벌크 전자구조 계산(<code>materials/05_cro2/cro2_electronic.py</code>, 2026-12-09 완료)이 쓴 이론을
+  기초부터 담은 자기완결 노트입니다. 실행 결과 전체는 <code>01_electronic_u0/report.html</code>, <code>01_electronic_u3/report.html</code>,
+  <code>final_report_CrO2.html</code>을, 파라미터 해설은 <code>CONCEPTS.md</code>를 참고하세요.
+  문헌 수치(실험 스핀 분극, U<sub>eff</sub>)는 CrO₂ 9편 종합 보고서 6.5·6.6절 기준입니다.</p>
+</footer>
+
+</div>
+<a class="backtop" href="#top">맨 위로</a>
+</body>
+</html>

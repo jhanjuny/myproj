@@ -1,0 +1,58 @@
+&CONTROL
+   calculation      = 'vc-relax'
+   verbosity        = 'high'
+   nstep            = 80
+   tstress          = .true.
+   tprnfor          = .true.
+   outdir           = '/home/user_esc/dft_scratch/p01_tio2'
+   prefix           = 'p01_tio2'
+   etot_conv_thr    = 1e-05
+   forc_conv_thr    = 0.0001
+   disk_io          = 'low'
+   pseudo_dir       = '/mnt/d/ml/projects/myproj/.claude/worktrees/dft-calculation-7227da/dft/pseudos/SSSP_efficiency'
+/
+&SYSTEM
+   ecutwfc          = 60.0
+   ecutrho          = 480.0
+   occupations      = 'smearing'
+   degauss          = 0.01
+   smearing         = 'mv'
+   ntyp             = 2
+   nat              = 6
+   ibrav            = 0
+/
+&ELECTRONS
+   conv_thr         = 1e-09
+   mixing_beta      = 0.4
+/
+&IONS
+   ion_dynamics     = 'bfgs'
+/
+&CELL
+   cell_dynamics    = 'bfgs'
+   press_conv_thr   = 0.2
+/
+&FCP
+/
+&RISM
+/
+ATOMIC_SPECIES
+Ti 47.867 ti_pbe_v1.4.uspp.F.UPF
+O 15.999 O.pbe-n-kjpaw_psl.0.1.UPF
+
+K_POINTS automatic
+8 8 12  0 0 0
+
+CELL_PARAMETERS angstrom
+4.59400000000000 0.00000000000000 0.00000000000000
+0.00000000000000 4.59400000000000 0.00000000000000
+0.00000000000000 0.00000000000000 2.95900000000000
+
+ATOMIC_POSITIONS angstrom
+Ti 0.0000000000 0.0000000000 0.0000000000  
+Ti 2.2970000000 2.2970000000 1.4795000000  
+O 1.4002512000 1.4002512000 0.0000000000  
+O 3.1937488000 3.1937488000 0.0000000000  
+O 0.8967488000 3.6972512000 1.4795000000  
+O 3.6972512000 0.8967488000 1.4795000000  
+
