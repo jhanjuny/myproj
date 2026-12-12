@@ -4,6 +4,7 @@
 # 끝난 작업은 summary.json으로 건너뛰고, 끊긴 relax는 마지막 구조에서 잇는다 -> 끊기면 이 파일만 다시 띄우면 된다.
 # 띄우기: nohup setsid bash run_phase2.sh > /dev/null 2>&1 < /dev/null &
 set -u
+export CRO2_SKIP=s100_n1,s100_n2   # 12/12: 집컴에 넘긴 작업
 PY=~/miniforge3/envs/dft/bin/python
 HERE=/mnt/d/ml/projects/myproj/.claude/worktrees/dft-calculation-7227da/dft/materials/05_cro2
 LOG=~/dft_scratch/cro2_logs

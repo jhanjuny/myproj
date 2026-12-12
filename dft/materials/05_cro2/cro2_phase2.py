@@ -371,7 +371,7 @@ def main() -> None:
     DRY = args.dry_run
     for face, n in JOBS:
         name = f"s{face}_n{n}"
-        if args.only and name != args.only:
+        if args.only and name not in args.only.split(","):
             continue
         if args.dry_run:
             slab, info = build_slab(face, n)
@@ -387,11 +387,14 @@ def main() -> None:
             slab.write(str(d / "initial.cif"))
             write_pw(slab, d, "relax", "dry", Path("/tmp"), KPTS[face], info)
             continue
+        if name in os.environ.get("CRO2_SKIP", "").split(","):   # 다른 머신(집컴)에 넘긴 작업
+            print(f"[skip-other] {name}", flush=True)
+            continue
         if (OUT_ROOT / name / "summary.json").exists():
             print(f"[skip] {name}", flush=True)
             continue
         print(f"[start] {name} {dt.datetime.now():%F %T} nprocs={nprocs_now()}", flush=True)
-        r = job(face, n, publish=True)
+        r = job(face, n, publish=os.environ.get("CRO2_NO_PUBLISH") != "1")
         print(f"[done] {name} {dt.datetime.now():%F %T} film_P={r['result']['film_P']}", flush=True)
 
 
