@@ -162,10 +162,10 @@ def write_pw(at: Atoms, d: Path, calc: str, prefix: str, outdir: Path, kpts, inf
                "disk_io": "low" if calc == "relax" else "medium"}
     data = {"control": control, "system": system,
             "electrons": {"conv_thr": (2e-6 if calc == "relax" else 1e-7) * max(1, len(at) / 6), "mixing_beta": 0.15,
-                          "mixing_mode": "local-TF", "electron_maxstep": 300}}
+                          "mixing_mode": "local-TF", "electron_maxstep": 300, "mixing_ndim": 12}}
     if calc == "relax":
         control.update({"etot_conv_thr": 1e-4, "forc_conv_thr": 1e-3, "nstep": 200})
-        data["ions"] = {"ion_dynamics": "bfgs"}
+        data["ions"] = {"ion_dynamics": "bfgs", "upscale": 10.0}  # 12/12: QE가 conv_thr를 100배 조이며 SCF가 기어감 -> 10배로 제한
     with (d / "espresso.pwi").open("w", encoding="utf-8") as fh:
         write_espresso_in(fh, at, input_data=data,
                           pseudopotentials=pseudopotentials(at.get_chemical_symbols()),
