@@ -180,21 +180,27 @@ def pw(directory: Path) -> str:
 
 
 def resume_geometry(pwo: Path, start: Atoms) -> Atoms:
-    """끊긴 relax의 마지막 완료 이온 단계 구조. 읽을 수 없으면 시작 구조."""
-    if not pwo.exists():
-        return start
-    try:
-        txt = pwo.read_text(encoding="utf-8", errors="replace")
-        if txt.count("ATOMIC_POSITIONS") == 0:
-            return start
-        at = read(str(pwo), format="espresso-out", index=-1)
-        at.set_constraint(start.constraints)
-        at.set_initial_magnetic_moments(start.get_initial_magnetic_moments())
-        print(f"  이어서 이완: {pwo} 마지막 구조", flush=True)
-        return at
-    except Exception as e:  # noqa: BLE001
-        print(f"  이전 구조 못 읽음({e}) -> 처음부터", flush=True)
-        return start
+    """끊긴 relax의 마지막 완료 이온 단계 구조. 읽을 수 없으면 시작 구조.
+
+    최신 espresso.pwo에 끝난 이온 단계가 없으면(예: 집컴의 6시간 창에서 한 단계도 못 끝냄)
+    보관된 옛 출력(espresso.pwo.<날짜>)을 최신순으로 거슬러 올라가 찾는다.
+    """
+    old = sorted(pwo.parent.glob(pwo.name + ".*"), key=lambda q: q.stat().st_mtime, reverse=True)
+    for cand in [pwo, *old]:
+        if not cand.exists():
+            continue
+        try:
+            txt = cand.read_text(encoding="utf-8", errors="replace")
+            if txt.count("ATOMIC_POSITIONS") == 0:
+                continue
+            at = read(str(cand), format="espresso-out", index=-1)
+            at.set_constraint(start.constraints)
+            at.set_initial_magnetic_moments(start.get_initial_magnetic_moments())
+            print(f"  이어서 이완: {cand} 마지막 구조", flush=True)
+            return at
+        except Exception as e:  # noqa: BLE001
+            print(f"  이전 구조 못 읽음({cand.name}: {e})", flush=True)
+    return start
 
 
 # ---------------------------------------------------------------------------
