@@ -103,6 +103,13 @@ def build_slab(face: str, n_film: int) -> tuple[Atoms, dict]:
     n_tot = N_SUB[face] + n_film
     slab = surface(bulk, idx, n_tot, vacuum=None, periodic=True)
     period = t["c"] if face == "001" else t["a"]       # TiO2 법선 주기 (격자 상수 그대로)
+    if face == "100":
+        # 12/13: (100)은 법선으로 Ti / O / O 순서라 그대로 자르면 아래는 맨 Ti, 위는 O 두 층인 극성 면이 된다
+        # (쌍극자 28~53 D, 첫 SCF 발산). 맨 위 O 한 층을 아래로 내려 양쪽 모두 다리 산소로 끝나는 O-M-O 단위로 만든다.
+        zz = slab.positions[:, 2]
+        top_o = np.where(zz > zz.max() - 0.1)[0]
+        assert all(slab[i].symbol == "O" for i in top_o), "(100) 맨 위 층이 O가 아님"
+        slab.positions[top_o, 2] -= n_tot * period
     film_period = s["c"] if face == "001" else s["a"]
     ratio = film_period / period
     z = slab.positions[:, 2].copy()
@@ -150,7 +157,8 @@ def cation_layers(at: Atoms, tol: float = 0.5) -> list[list[int]]:
 # QE
 # ---------------------------------------------------------------------------
 
-def write_pw(at: Atoms, d: Path, calc: str, prefix: str, outdir: Path, kpts, info: dict) -> None:
+def write_pw(at: Atoms, d: Path, calc: str, prefix: str, outdir: Path, kpts, info: dict,
+             from_file: bool = False, tot_mag: float | None = None) -> None:
     d.mkdir(parents=True, exist_ok=True)
     emaxpos = min(0.98, (info["top_z"] + 0.5 * VACUUM) / info["Lz"])
     system = {"ecutwfc": ECUTWFC, "ecutrho": ECUTRHO, "nspin": 2, "occupations": "smearing",
@@ -163,6 +171,10 @@ def write_pw(at: Atoms, d: Path, calc: str, prefix: str, outdir: Path, kpts, inf
     data = {"control": control, "system": system,
             "electrons": {"conv_thr": (2e-6 if calc == "relax" else 1e-7) * max(1, len(at) / 6), "mixing_beta": 0.15,
                           "mixing_mode": "local-TF", "electron_maxstep": 300, "mixing_ndim": 12}}
+    if from_file:       # 앞 계산의 전하·자화 밀도에서 출발 -> 같은 자기 상태를 이어 간다
+        data["electrons"]["startingpot"] = "file"
+    if tot_mag is not None:
+        system["tot_magnetization"] = tot_mag
     if calc == "relax":
         control.update({"etot_conv_thr": 1e-4, "forc_conv_thr": 1e-3, "nstep": 200})
         data["ions"] = {"ion_dynamics": "bfgs", "upscale": 10.0}  # 12/12: QE가 conv_thr를 100배 조이며 SCF가 기어감 -> 10배로 제한
@@ -170,6 +182,25 @@ def write_pw(at: Atoms, d: Path, calc: str, prefix: str, outdir: Path, kpts, inf
         write_espresso_in(fh, at, input_data=data,
                           pseudopotentials=pseudopotentials(at.get_chemical_symbols()),
                           kpts=kpts, koffset=(0, 0, 0))
+
+
+def last_mag(txt: str) -> float | None:
+    m = re.findall(r"total magnetization\s*=\s*(-?\d+\.\d+)", txt)
+    return float(m[-1]) if m else None
+
+
+def last_energy(txt: str) -> float | None:
+    m = re.findall(r"^!\s+total energy\s*=\s*(-?\d+\.\d+)", txt, re.M)
+    return float(m[-1]) if m else None
+
+
+def has_rho(sc: Path, prefix: str) -> bool:
+    return any((sc / f"{prefix}.save").glob("charge-density.*"))
+
+
+def archive(pwo: Path) -> None:
+    if pwo.exists():
+        pwo.rename(pwo.parent / f"{pwo.name}.{dt.datetime.now():%m%d%H%M%S}")
 
 
 def pw(directory: Path) -> str:
@@ -306,7 +337,8 @@ th,td{{padding:3px 9px;text-align:right}}th{{background:#f3f1ec}}table{{border-c
 {s['n_film']*s['film_period']:.1f} Å)을 완전 정합으로 올리고 원자 위치를 이완했다. 면내 격자 {s['inplane'][0]:.3f} × {s['inplane'][1]:.3f} Å,
 원자 {s['n_atoms']}개, 진공 {VACUUM:g} Å, 쌍극자 보정.</p>
 <p class="v">막(Cr 층 전체) E_F 스핀 분극 P = {'—' if fp is None else f'{fp:.3f}'} → 반금속 {'유지' if hm else '약화/깨짐'} (기준 P &gt; 0.95, 원자 투영 DOS라 벌크 1.000보다 조금 낮게 나올 수 있음).
-총 자화 {res.get('total_mag')} μB/셀.</p>
+총 자화 {r['scf'].get('total_mag')} μB/셀 (강자성 Cr⁴⁺ 기대값 ±{r.get('mag_check', {}).get('target', 0):g}).
+{('<b>주의: ' + html.escape(r['mag_check']['warning']) + '</b>') if r.get('mag_check', {}).get('warning') else ''}</p>
 <p><img src="layers.png" style="max-width:900px;width:100%"></p>
 <table><tr><th>층</th><th>원소</th><th>z (Å)</th><th>모멘트/양이온 (μB)</th><th>d 전자 수 (Löwdin)</th>
 <th>DOS↑(E_F)</th><th>DOS↓(E_F)</th><th>층 P</th></tr>{rows}</table>
@@ -331,19 +363,51 @@ def job(face: str, n: int, publish: bool) -> dict:
     sc = scratch_dir(prefix)
     slab0, info = build_slab(face, n)
     slab0.write(str(out / "initial.cif"))
-    at = resume_geometry(out / "relax" / "espresso.pwo", slab0)
-    if (out / "relax" / "espresso.pwo").exists():
-        (out / "relax" / "espresso.pwo").rename(out / "relax" / f"espresso.pwo.{dt.datetime.now():%m%d%H%M}")
-    write_pw(at, out / "relax", "relax", prefix, sc, KPTS_RELAX[face], info)
-    rpwo = pw(out / "relax")
+    rp = out / "relax" / "espresso.pwo"
+    rpwo = rp.read_text(encoding="utf-8", errors="replace") if rp.exists() else ""
+    if "bfgs converged" in rpwo and has_rho(sc, prefix) and not (out / "scf" / "espresso.pwo").exists():
+        # 이완이 이미 끝났고 그 밀도가 스크래치에 그대로 있다 -> 다시 돌리지 않는다(원자 출발 SCF는 다른 자기 상태로 갈 수 있음)
+        print("  이완 이미 수렴 — 건너뜀", flush=True)
+    else:
+        at = resume_geometry(rp, slab0)
+        archive(rp)
+        write_pw(at, out / "relax", "relax", prefix, sc, KPTS_RELAX[face], info)
+        rpwo = pw(out / "relax")
     if "End of BFGS Geometry Optimization" not in rpwo and "bfgs converged" not in rpwo:
         print("  경고: BFGS 수렴 표시 없음 — 마지막 구조로 계속", flush=True)
-    fin = read(str(out / "relax" / "espresso.pwo"), format="espresso-out", index=-1)
-    fin.set_initial_magnetic_moments(slab0.get_initial_magnetic_moments())
-    fin.set_constraint(slab0.constraints)
+
+    def final_atoms() -> Atoms:
+        a = read(str(rp), format="espresso-out", index=-1)
+        a.set_initial_magnetic_moments(slab0.get_initial_magnetic_moments())
+        a.set_constraint(slab0.constraints)
+        return a
+
+    fin = final_atoms()
+    # 12/13 자기 다중해 점검: s001_n1에서 같은 구조가 2.9 uB 상태와 4.00 uB 상태(셀당 약 210 meV 낮음)로 모두 수렴했고,
+    # 원자 밀도에서 새로 출발한 최종 scf는 −0.35 uB 상태(약 1 eV 높음)로 떨어졌다.
+    target = 2.0 * slab0.get_chemical_symbols().count("Cr")     # Cr4+ d2 강자성이면 2 uB/Cr
+    mag = {"target": target, "relax_mag": last_mag(rpwo), "relax_E_ry": last_energy(rpwo)}
+    if mag["relax_mag"] is None or abs(abs(mag["relax_mag"]) - target) > 0.3:
+        print(f"  총 자화 {mag['relax_mag']} (기대 ±{target:g}) -> 총 자화를 묶은 scf로 밀도를 만든 뒤 풀고 다시 이완", flush=True)
+        archive(out / "fsm" / "espresso.pwo")
+        write_pw(fin, out / "fsm", "scf", prefix, sc, KPTS_RELAX[face], info, tot_mag=target)
+        pw(out / "fsm")
+        archive(rp)
+        write_pw(fin, out / "relax", "relax", prefix, sc, KPTS_RELAX[face], info, from_file=True)
+        rpwo = pw(out / "relax")
+        fin = final_atoms()
+        mag.update({"kick_mag": last_mag(rpwo), "kick_E_ry": last_energy(rpwo)})
+        if mag["kick_E_ry"] is not None and mag["relax_E_ry"] is not None and mag["kick_E_ry"] > mag["relax_E_ry"] + 2e-4:
+            mag["warning"] = "묶었다 푼 상태가 처음 상태보다 에너지가 높다 — 직접 확인 필요"
+            print("  경고: " + mag["warning"], flush=True)
     fin.write(str(out / "relaxed.cif"))
-    write_pw(fin, out / "scf", "scf", prefix, sc, KPTS[face], info)
+    write_pw(fin, out / "scf", "scf", prefix, sc, KPTS[face], info, from_file=has_rho(sc, prefix))
     scf = parse_scf(pw(out / "scf"))
+    mref = mag.get("kick_mag", mag["relax_mag"])
+    mag["scf_mag"] = scf.get("total_mag")
+    if mref is not None and scf.get("total_mag") is not None and abs(abs(scf["total_mag"]) - abs(mref)) > 0.3:
+        mag["warning"] = f"최종 scf 총 자화 {scf['total_mag']} 가 이완 때 {mref} 와 다르다 — 다른 자기 상태"
+        print("  경고: " + mag["warning"], flush=True)
     write_pw(fin, out / "nscf", "nscf", prefix, sc, KPTS_DOS[face], info)
     ef = fermi(pw(out / "nscf")) or scf["efermi"]
     dd = out / "dos"
@@ -358,7 +422,7 @@ def job(face: str, n: int, publish: bool) -> dict:
     title = f"TiO2({face}) 위 CrO2 {n}셀 슬랩 (U = 0)"
     plot_layers(res, out / "layers.png", title)
     r = {"job": name, "structure": {k: v for k, v in info.items() if k != "cell_ids"},
-         "scf": scf, "efermi_nscf": ef, "result": res}
+         "scf": scf, "efermi_nscf": ef, "mag_check": mag, "result": res}
     (out / "summary.json").write_text(json.dumps(r, ensure_ascii=False, indent=2), encoding="utf-8")
     write_report(out, r, title)
     # 큰 PDOS 원자별 파일은 발행·저장소에 다 둘 필요 없음 -> 남겨 두되 발행 폴더 크기는 작음(수 MB)
