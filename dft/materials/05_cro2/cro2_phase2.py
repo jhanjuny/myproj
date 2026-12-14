@@ -38,6 +38,7 @@ import json
 import os
 import re
 import shlex
+import subprocess
 import sys
 from pathlib import Path
 
@@ -158,7 +159,7 @@ def cation_layers(at: Atoms, tol: float = 0.5) -> list[list[int]]:
 # ---------------------------------------------------------------------------
 
 def write_pw(at: Atoms, d: Path, calc: str, prefix: str, outdir: Path, kpts, info: dict,
-             from_file: bool = False, tot_mag: float | None = None) -> None:
+             from_file: bool = False, tot_mag: float | None = None, restart: bool = False) -> None:
     d.mkdir(parents=True, exist_ok=True)
     emaxpos = min(0.98, (info["top_z"] + 0.5 * VACUUM) / info["Lz"])
     system = {"ecutwfc": ECUTWFC, "ecutrho": ECUTRHO, "nspin": 2, "occupations": "smearing",
@@ -173,6 +174,8 @@ def write_pw(at: Atoms, d: Path, calc: str, prefix: str, outdir: Path, kpts, inf
                           "mixing_mode": "local-TF", "electron_maxstep": 300, "mixing_ndim": 12}}
     if from_file:       # 앞 계산의 전하·자화 밀도에서 출발 -> 같은 자기 상태를 이어 간다
         data["electrons"]["startingpot"] = "file"
+    if restart:         # 저장하고 멈춘 계산을 그 지점(구조·BFGS 이력·밀도·파동함수)에서 잇는다. 프로세서 수가 같아야 한다
+        control["restart_mode"] = "restart"
     if tot_mag is not None:
         system["tot_magnetization"] = tot_mag
     if calc == "relax":
@@ -203,11 +206,19 @@ def archive(pwo: Path) -> None:
         pwo.rename(pwo.parent / f"{pwo.name}.{dt.datetime.now():%m%d%H%M%S}")
 
 
+STOP_MARK = "Program stopped by user request"   # outdir에 <prefix>.EXIT 파일을 만들면 pw.x가 저장하고 이 줄을 남긴 뒤 끝난다
+
+
 def pw(directory: Path) -> str:
     n = nprocs_now()
     cmd = shlex.split(pw_command(n)) + (["-nk", str(n)] if n > 1 else []) + ["-in", "espresso.pwi"]
     run(cmd, directory, directory / "espresso.pwo")
-    return (directory / "espresso.pwo").read_text(encoding="utf-8", errors="replace")
+    txt = (directory / "espresso.pwo").read_text(encoding="utf-8", errors="replace")
+    if STOP_MARK in txt:
+        # 12/14: 집컴은 창 끝(22시)에 EXIT 파일로 멈춘다. 다음 단계로 넘어가지 않고 여기서 끝내야 다음 실행이 이어 간다.
+        print(f"  정지 요청으로 저장하고 멈춤 ({directory.name}) — 다음 실행에서 이어 감", flush=True)
+        raise SystemExit(75)
+    return txt
 
 
 def resume_geometry(pwo: Path, start: Atoms) -> Atoms:
@@ -371,8 +382,20 @@ def job(face: str, n: int, publish: bool) -> dict:
     else:
         at = resume_geometry(rp, slab0)
         archive(rp)
-        write_pw(at, out / "relax", "relax", prefix, sc, KPTS_RELAX[face], info)
-        rpwo = pw(out / "relax")
+        done = False
+        if STOP_MARK in rpwo and has_rho(sc, prefix) and os.environ.get("CRO2_NO_RESTART") != "1":
+            # 지난번에 저장하고 멈췄다 -> 멈춘 지점에서 그대로 잇는다(12/14 집컴 시험: 다시 시작하면 첫 이온 단계에만 88분).
+            print("  저장하고 멈춘 계산 — restart로 이어 감", flush=True)
+            write_pw(at, out / "relax", "relax", prefix, sc, KPTS_RELAX[face], info, restart=True)
+            try:
+                rpwo = pw(out / "relax")
+                done = True
+            except subprocess.CalledProcessError as e:
+                print(f"  restart 실패(rc={e.returncode}) -> 마지막 구조에서 새로 시작", flush=True)
+                archive(rp)
+        if not done:
+            write_pw(at, out / "relax", "relax", prefix, sc, KPTS_RELAX[face], info)
+            rpwo = pw(out / "relax")
     if "End of BFGS Geometry Optimization" not in rpwo and "bfgs converged" not in rpwo:
         print("  경고: BFGS 수렴 표시 없음 — 마지막 구조로 계속", flush=True)
 
