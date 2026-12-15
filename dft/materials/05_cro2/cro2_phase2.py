@@ -159,7 +159,8 @@ def cation_layers(at: Atoms, tol: float = 0.5) -> list[list[int]]:
 # ---------------------------------------------------------------------------
 
 def write_pw(at: Atoms, d: Path, calc: str, prefix: str, outdir: Path, kpts, info: dict,
-             from_file: bool = False, tot_mag: float | None = None, restart: bool = False) -> None:
+             from_file: bool = False, tot_mag: float | None = None, restart: bool = False,
+             beta: float = 0.15) -> None:
     d.mkdir(parents=True, exist_ok=True)
     emaxpos = min(0.98, (info["top_z"] + 0.5 * VACUUM) / info["Lz"])
     system = {"ecutwfc": ECUTWFC, "ecutrho": ECUTRHO, "nspin": 2, "occupations": "smearing",
@@ -170,7 +171,7 @@ def write_pw(at: Atoms, d: Path, calc: str, prefix: str, outdir: Path, kpts, inf
                "tefield": True, "dipfield": True,
                "disk_io": "low" if calc == "relax" else "medium"}
     data = {"control": control, "system": system,
-            "electrons": {"conv_thr": (2e-6 if calc == "relax" else 1e-7) * max(1, len(at) / 6), "mixing_beta": 0.15,
+            "electrons": {"conv_thr": (2e-6 if calc == "relax" else 1e-7) * max(1, len(at) / 6), "mixing_beta": beta,
                           "mixing_mode": "local-TF", "electron_maxstep": 300, "mixing_ndim": 12}}
     if from_file:       # 앞 계산의 전하·자화 밀도에서 출발 -> 같은 자기 상태를 이어 간다
         data["electrons"]["startingpot"] = "file"
@@ -221,6 +222,30 @@ def pw(directory: Path) -> str:
     return txt
 
 
+NOCONV_MARK = "convergence NOT achieved"
+
+
+def read_last(pwo: Path) -> Atoms:
+    """relax 출력의 마지막 '완료된' 이온 단계 구조.
+
+    12/14: s001_n3에서 3번째 이온 단계의 SCF가 300회 안에 수렴하지 못하고 멈췄고, 그 덜 끝난 블록 때문에
+    ASE가 AssertionError로 읽기를 실패해 대기열 전체가 33시간 멈췄다. 그런 경우 마지막 ATOMIC_POSITIONS
+    (수렴 못 한 단계의 새 구조) 앞에서 잘라, 에너지·힘이 나온 마지막 단계의 구조를 읽는다.
+    """
+    txt = pwo.read_text(encoding="utf-8", errors="replace")
+    if NOCONV_MARK in txt:
+        cut = txt.rfind("ATOMIC_POSITIONS")
+        if cut > 0 and txt.count("ATOMIC_POSITIONS") > 1:
+            txt = txt[:cut]
+        tmp = pwo.parent / (pwo.name + ".trunc")
+        tmp.write_text(txt, encoding="utf-8")
+        try:
+            return read(str(tmp), format="espresso-out", index=-1)
+        finally:
+            tmp.unlink(missing_ok=True)
+    return read(str(pwo), format="espresso-out", index=-1)
+
+
 def resume_geometry(pwo: Path, start: Atoms) -> Atoms:
     """끊긴 relax의 마지막 완료 이온 단계 구조. 읽을 수 없으면 시작 구조.
 
@@ -235,7 +260,7 @@ def resume_geometry(pwo: Path, start: Atoms) -> Atoms:
             txt = cand.read_text(encoding="utf-8", errors="replace")
             if txt.count("ATOMIC_POSITIONS") == 0:
                 continue
-            at = read(str(cand), format="espresso-out", index=-1)
+            at = read_last(cand)
             at.set_constraint(start.constraints)
             at.set_initial_magnetic_moments(start.get_initial_magnetic_moments())
             print(f"  이어서 이완: {cand} 마지막 구조", flush=True)
@@ -277,6 +302,9 @@ def atom_dos_at_ef(dd: Path, prefix: str, ef: float, nat: int) -> dict[int, tupl
     return out
 
 
+FILM_DOS_MIN = 0.05   # states/eV, 막 전체 E_F DOS가 이보다 작으면 E_F에 상태 없음(갭)으로 본다
+
+
 def analyze(at: Atoms, scf: dict, dd: Path, prefix: str, ef: float, lowdin: dict) -> dict:
     syms = at.get_chemical_symbols()
     mags = scf.get("site_mags") or [0.0] * len(at)
@@ -299,7 +327,10 @@ def analyze(at: Atoms, scf: dict, dd: Path, prefix: str, ef: float, lowdin: dict
     fu = sum(r["dos_up_ef"] for r in cr)
     fd = sum(r["dos_dn_ef"] for r in cr)
     return {"layers": rows,
-            "film_P": (fu - fd) / (fu + fd) if fu + fd > 1e-6 else None,
+            # 12/15: s001_n1은 막 DOS(E_F)가 7e-4 states/eV뿐인데 P = −0.70으로 찍혀 '반금속 깨짐'처럼 읽혔다.
+            # E_F에 상태가 사실상 없으면 P는 정의되지 않는다 -> None, film_gapped 로 따로 표시
+            "film_P": (fu - fd) / (fu + fd) if fu + fd > FILM_DOS_MIN else None,
+            "film_gapped": fu + fd <= FILM_DOS_MIN,
             "film_dos_up_ef": fu, "film_dos_dn_ef": fd,
             "total_mag": scf.get("total_mag"), "abs_mag": scf.get("abs_mag")}
 
@@ -347,7 +378,7 @@ th,td{{padding:3px 9px;text-align:right}}th{{background:#f3f1ec}}table{{border-c
 <p>TiO2({s['face']}) 기판 {s['n_sub']}셀(아래 {N_FIX}셀 고정) 위에 CrO2 {s['n_film']}셀(Cr 층 {2*s['n_film']}개, 법선 두께 약
 {s['n_film']*s['film_period']:.1f} Å)을 완전 정합으로 올리고 원자 위치를 이완했다. 면내 격자 {s['inplane'][0]:.3f} × {s['inplane'][1]:.3f} Å,
 원자 {s['n_atoms']}개, 진공 {VACUUM:g} Å, 쌍극자 보정.</p>
-<p class="v">막(Cr 층 전체) E_F 스핀 분극 P = {'—' if fp is None else f'{fp:.3f}'} → 반금속 {'유지' if hm else '약화/깨짐'} (기준 P &gt; 0.95, 원자 투영 DOS라 벌크 1.000보다 조금 낮게 나올 수 있음).
+<p class="v">막(Cr 층 전체) E_F 스핀 분극 P = {'—' if fp is None else f'{fp:.3f}'} → {('E_F에 상태가 거의 없음(막 DOS ↑' + f"{res.get('film_dos_up_ef', 0):.4f}" + ' / ↓' + f"{res.get('film_dos_dn_ef', 0):.4f}" + ' states/eV) — 금속이 아니라 P를 정의할 수 없다') if res.get('film_gapped') else ('반금속 ' + ('유지' if hm else '약화/깨짐'))} (기준 P &gt; 0.95, 원자 투영 DOS라 벌크 1.000보다 조금 낮게 나올 수 있음).
 총 자화 {r['scf'].get('total_mag')} μB/셀 (강자성 Cr⁴⁺ 기대값 ±{r.get('mag_check', {}).get('target', 0):g}).
 {('<b>주의: ' + html.escape(r['mag_check']['warning']) + '</b>') if r.get('mag_check', {}).get('warning') else ''}</p>
 <p><img src="layers.png" style="max-width:900px;width:100%"></p>
@@ -396,11 +427,22 @@ def job(face: str, n: int, publish: bool) -> dict:
         if not done:
             write_pw(at, out / "relax", "relax", prefix, sc, KPTS_RELAX[face], info)
             rpwo = pw(out / "relax")
+        # 12/14: 이온 단계 SCF가 수렴 못 하면 QE가 멈춘다 -> 마지막 완료 구조에서 혼합을 낮춰 두 번까지 다시
+        for beta in (0.08, 0.05):
+            if NOCONV_MARK not in rpwo:
+                break
+            print(f"  이온 단계 SCF 수렴 실패 -> 마지막 완료 구조에서 mixing_beta {beta}로 다시", flush=True)
+            at = resume_geometry(rp, slab0)
+            archive(rp)
+            write_pw(at, out / "relax", "relax", prefix, sc, KPTS_RELAX[face], info, beta=beta)
+            rpwo = pw(out / "relax")
+        if NOCONV_MARK in rpwo:
+            raise RuntimeError(f"{name}: 이온 단계 SCF가 혼합을 낮춰도 수렴하지 않음 — 직접 확인 필요")
     if "End of BFGS Geometry Optimization" not in rpwo and "bfgs converged" not in rpwo:
         print("  경고: BFGS 수렴 표시 없음 — 마지막 구조로 계속", flush=True)
 
     def final_atoms() -> Atoms:
-        a = read(str(rp), format="espresso-out", index=-1)
+        a = read_last(rp)
         a.set_initial_magnetic_moments(slab0.get_initial_magnetic_moments())
         a.set_constraint(slab0.constraints)
         return a
