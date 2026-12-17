@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # 이 PC(lab-esc) 계산 시간대: 0시~8시에만 슬랩 대기열을 돌린다 (2026-12-16 사용자 결정 — 낮 사용과 겹쳐 렉).
 # Windows 예약 작업 DFT_local_start(0:00)·DFT_local_stop(8:00)이 이 파일을 부른다.
-#   bash local_window.sh start  : 0~8시 사이일 때만, 안 돌고 있으면 run_phase2.sh를 띄운다
+#   bash local_window.sh start  : 0~8시 사이일 때만, 안 돌고 있으면 run_phase2.sh를 포그라운드로 돌린다(8시 stop까지 안 끝남)
 #   bash local_window.sh stop   : EXIT 파일로 "저장하고 멈춤" 요청 -> 끝날 때까지 대기(최대 45분, 넘으면 강제 종료)
 # 멈춘 relax는 다음 start 때 restart로 잇는다.
 set -u
@@ -18,7 +18,9 @@ case "${1:-}" in
     if pgrep -f "$mine" > /dev/null; then echo "window start: 이미 도는 중 $(date)" >> "$LOG/P2_STATUS"; exit 0; fi
     rm -f ~/dft_scratch/p2_*/*.EXIT
     echo "window start $(date)" >> "$LOG/P2_STATUS"
-    nohup setsid bash run_phase2.sh > /dev/null 2>&1 < /dev/null &
+    # 포그라운드로 돌린다: 예약 작업의 wsl.exe가 끝나면 WSL이 백그라운드 프로세스를 바로 죽인다
+    # (12/17 0시 첫 실행이 그렇게 즉사 — 시험으로 확인). 8시 stop이 EXIT로 끝내면 이 wsl.exe도 끝난다.
+    exec bash run_phase2.sh < /dev/null > /dev/null 2>&1
     ;;
   stop)
     if ! pgrep -f "$mine" > /dev/null; then echo "window stop: 도는 것 없음 $(date)" >> "$LOG/P2_STATUS"; exit 0; fi
