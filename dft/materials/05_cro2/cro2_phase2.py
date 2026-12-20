@@ -38,6 +38,7 @@ import json
 import os
 import re
 import shlex
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -63,6 +64,7 @@ from qe_lab.pseudos import pseudopotentials  # noqa: E402
 from qe_lab.publish import print_links, publish_and_get_links  # noqa: E402
 from cro2_electronic import parse_scf  # noqa: E402
 from cro2_phase01 import fermi, nprocs_now, run, rutile  # noqa: E402  (OMP_NUM_THREADS=1도 여기서 설정)
+from cro2_bands import add_to_report, bands_stage, stage_done  # noqa: E402
 
 ECUTWFC, ECUTRHO = 50.0, 400.0      # 슬랩은 응력 계산이 없어 01단계(50/400)로 충분
 VACUUM = 16.0
@@ -407,10 +409,17 @@ def job(face: str, n: int, publish: bool) -> dict:
     slab0.write(str(out / "initial.cif"))
     rp = out / "relax" / "espresso.pwo"
     rpwo = rp.read_text(encoding="utf-8", errors="replace") if rp.exists() else ""
-    if "bfgs converged" in rpwo and has_rho(sc, prefix) and not (out / "scf" / "espresso.pwo").exists():
+    mcp = out / "mag_check.json"     # 자기 상태 점검 진행 기록 (12/20: 8시간 창에서 scf·nscf·밴드 중간에 멈춰도 이어 가게)
+    mag = json.loads(mcp.read_text(encoding="utf-8")) if mcp.exists() else None
+    relax_ran = False
+    if "bfgs converged" in rpwo and has_rho(sc, prefix):
         # 이완이 이미 끝났고 그 밀도가 스크래치에 그대로 있다 -> 다시 돌리지 않는다(원자 출발 SCF는 다른 자기 상태로 갈 수 있음)
         print("  이완 이미 수렴 — 건너뜀", flush=True)
     else:
+        relax_ran = True
+        if mag is not None and (mag.get("done") or not mag.get("kicked")):
+            mag = None                # 이완을 다시 하면 예전 점검은 무효 (묶었다 푼 이완을 잇는 중이면 유지)
+            mcp.unlink(missing_ok=True)
         at = resume_geometry(rp, slab0)
         archive(rp)
         done = False
@@ -451,45 +460,81 @@ def job(face: str, n: int, publish: bool) -> dict:
     # 12/13 자기 다중해 점검: s001_n1에서 같은 구조가 2.9 uB 상태와 4.00 uB 상태(셀당 약 210 meV 낮음)로 모두 수렴했고,
     # 원자 밀도에서 새로 출발한 최종 scf는 −0.35 uB 상태(약 1 eV 높음)로 떨어졌다.
     target = 2.0 * slab0.get_chemical_symbols().count("Cr")     # Cr4+ d2 강자성이면 2 uB/Cr
-    mag = {"target": target, "relax_mag": last_mag(rpwo), "relax_E_ry": last_energy(rpwo)}
-    if mag["relax_mag"] is None or abs(abs(mag["relax_mag"]) - target) > 0.3:
-        print(f"  총 자화 {mag['relax_mag']} (기대 ±{target:g}) -> 총 자화를 묶은 scf로 밀도를 만든 뒤 풀고 다시 이완", flush=True)
-        archive(out / "fsm" / "espresso.pwo")
-        write_pw(fin, out / "fsm", "scf", prefix, sc, KPTS_RELAX[face], info, tot_mag=target)
-        pw(out / "fsm")
-        archive(rp)
-        write_pw(fin, out / "relax", "relax", prefix, sc, KPTS_RELAX[face], info, from_file=True)
-        rpwo = pw(out / "relax")
-        fin = final_atoms()
+
+    def save_mag() -> None:
+        mcp.write_text(json.dumps(mag, ensure_ascii=False, indent=2), encoding="utf-8")
+
+    if mag is None:
+        mag = {"target": target, "relax_mag": last_mag(rpwo), "relax_E_ry": last_energy(rpwo), "kicked": False}
+        mag["done"] = not (mag["relax_mag"] is None or abs(abs(mag["relax_mag"]) - target) > 0.3)
+        save_mag()
+    if not mag["done"]:
+        if not mag["kicked"]:
+            print(f"  총 자화 {mag['relax_mag']} (기대 ±{target:g}) -> 총 자화를 묶은 scf로 밀도를 만든 뒤 풀고 다시 이완", flush=True)
+            archive(out / "fsm" / "espresso.pwo")
+            write_pw(fin, out / "fsm", "scf", prefix, sc, KPTS_RELAX[face], info, tot_mag=target)
+            pw(out / "fsm")
+            mag["kicked"] = True
+            save_mag()                # 여기서부터 멈추면 다음 실행은 이 이완을 restart로 잇는다
+            archive(rp)
+            relax_ran = True
+            write_pw(fin, out / "relax", "relax", prefix, sc, KPTS_RELAX[face], info, from_file=True)
+            rpwo = pw(out / "relax")
+            fin = final_atoms()
         mag.update({"kick_mag": last_mag(rpwo), "kick_E_ry": last_energy(rpwo)})
         if mag["kick_E_ry"] is not None and mag["relax_E_ry"] is not None and mag["kick_E_ry"] > mag["relax_E_ry"] + 2e-4:
             mag["warning"] = "묶었다 푼 상태가 처음 상태보다 에너지가 높다 — 직접 확인 필요"
             print("  경고: " + mag["warning"], flush=True)
+        mag["done"] = True
+        save_mag()
     fin.write(str(out / "relaxed.cif"))
-    write_pw(fin, out / "scf", "scf", prefix, sc, KPTS[face], info, from_file=has_rho(sc, prefix))
-    scf = parse_scf(pw(out / "scf"))
+    if relax_ran:                     # 이완을 이번 실행에서 돌렸으면 뒤 단계의 옛 출력은 못 쓴다
+        for sub_ in ("scf", "nscf"):
+            archive(out / sub_ / "espresso.pwo")
+        (out / "dos" / "projwfc.out").unlink(missing_ok=True)
+        shutil.rmtree(out / "bands", ignore_errors=True)
+    sp = out / "scf" / "espresso.pwo"
+    if stage_done(sp):
+        print("  scf 이미 끝남 — 건너뜀", flush=True)
+        scf_txt = sp.read_text(encoding="utf-8", errors="replace")
+    else:
+        write_pw(fin, out / "scf", "scf", prefix, sc, KPTS[face], info, from_file=has_rho(sc, prefix))
+        scf_txt = pw(out / "scf")
+    scf = parse_scf(scf_txt)
     mref = mag.get("kick_mag", mag["relax_mag"])
     mag["scf_mag"] = scf.get("total_mag")
     if mref is not None and scf.get("total_mag") is not None and abs(abs(scf["total_mag"]) - abs(mref)) > 0.3:
         mag["warning"] = f"최종 scf 총 자화 {scf['total_mag']} 가 이완 때 {mref} 와 다르다 — 다른 자기 상태"
         print("  경고: " + mag["warning"], flush=True)
-    write_pw(fin, out / "nscf", "nscf", prefix, sc, KPTS_DOS[face], info)
-    ef = fermi(pw(out / "nscf")) or scf["efermi"]
+    npo = out / "nscf" / "espresso.pwo"
+    if stage_done(npo):
+        nscf_txt = npo.read_text(encoding="utf-8", errors="replace")
+    else:
+        write_pw(fin, out / "nscf", "nscf", prefix, sc, KPTS_DOS[face], info)
+        nscf_txt = pw(out / "nscf")
+    ef = fermi(nscf_txt) or scf["efermi"]
     dd = out / "dos"
     dd.mkdir(parents=True, exist_ok=True)
     (dd / "projwfc.in").write_text(
         f"&PROJWFC\n  prefix='{prefix}'\n  outdir='{sc}'\n  filpdos='{dd / prefix}'\n"
         f"  Emin=-10.0, Emax=8.0, DeltaE=0.02\n  degauss=0.01, ngauss=0\n/\n", encoding="utf-8")
     nn = nprocs_now()
-    run(shlex.split(pw_command(nn, binary="projwfc.x")) + ["-in", "projwfc.in"], dd, dd / "projwfc.out")
+    pj = dd / "projwfc.out"
+    if not (pj.exists() and "JOB DONE" in pj.read_text(encoding="utf-8", errors="replace")):
+        # 밴드 단계가 nscf 파동함수를 덮어쓰므로 projwfc는 반드시 밴드보다 먼저 끝나야 한다
+        run(shlex.split(pw_command(nn, binary="projwfc.x")) + ["-in", "projwfc.in"], dd, pj)
     lowdin = parse_lowdin((dd / "projwfc.out").read_text(encoding="utf-8", errors="replace"), len(fin))
     res = analyze(fin, scf, dd, prefix, ef, lowdin)
     title = f"TiO2({face}) 위 CrO2 {n}셀 슬랩 (U = 0)"
     plot_layers(res, out / "layers.png", title)
+    # 12/20 사용자 지시: 슬랩도 기본으로 밴드까지. 면내 경로 (001) 정사각 Γ–X–M–Γ, (100) 직사각 Γ–X–S–Y–Γ
+    bands = bands_stage(out / "scf" / "espresso.pwi", out, "slab_sq" if face == "001" else "slab_rect",
+                        ef, title + " — bands")
     r = {"job": name, "structure": {k: v for k, v in info.items() if k != "cell_ids"},
-         "scf": scf, "efermi_nscf": ef, "mag_check": mag, "result": res}
+         "scf": scf, "efermi_nscf": ef, "mag_check": mag, "result": res, "bands": bands}
     (out / "summary.json").write_text(json.dumps(r, ensure_ascii=False, indent=2), encoding="utf-8")
     write_report(out, r, title)
+    add_to_report(out / "report.html", bands)
     # 큰 PDOS 원자별 파일은 발행·저장소에 다 둘 필요 없음 -> 남겨 두되 발행 폴더 크기는 작음(수 MB)
     if publish:
         links = publish_and_get_links("CrO2", f"06_slab_TiO2-{face}_n{n}_u0", out, title)

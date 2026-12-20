@@ -17,6 +17,11 @@ if [ ! -f phase01/strain_001_f100/summary.json ] || [ ! -f phase01/strain_100_f1
 fi
 # 다른 세션 pw.x가 돌고 있으면 기다린다
 while pgrep -f "pw.x" > /dev/null; do echo "waiting other pw.x $(date)" >> "$LOG/P2_STATUS"; sleep 300; done
+# 12/20: 이미 발행된 결과(벌크 이완·변형 벌크·슬랩 n1·n2)에 밴드를 채워 넣는다. 끝난 항목은 건너뛴다.
+$PY cro2_bands.py --backfill < /dev/null >> "$LOG/bands.log" 2>&1
+rc=$?
+echo "bands backfill rc=$rc $(date)" >> "$LOG/P2_STATUS"
+[ $rc -eq 75 ] && exit 75      # 정지 요청으로 멈춤 -> 슬랩으로 넘어가지 않는다
 echo "phase2 start $(date)" >> "$LOG/P2_STATUS"
 $PY cro2_phase2.py < /dev/null >> "$LOG/p2.log" 2>&1
 rc=$?

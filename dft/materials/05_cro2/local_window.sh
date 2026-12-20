@@ -16,7 +16,7 @@ case "${1:-}" in
     h=$((10#$(date +%H)))
     if [ "$h" -ge 8 ]; then echo "window start 건너뜀(시간대 밖 ${h}시) $(date)" >> "$LOG/P2_STATUS"; exit 0; fi
     if pgrep -f "$mine" > /dev/null; then echo "window start: 이미 도는 중 $(date)" >> "$LOG/P2_STATUS"; exit 0; fi
-    rm -f ~/dft_scratch/p2_*/*.EXIT
+    rm -f ~/dft_scratch/p[0-9]*_*/*.EXIT
     echo "window start $(date)" >> "$LOG/P2_STATUS"
     # 포그라운드로 돌린다: 예약 작업의 wsl.exe가 끝나면 WSL이 백그라운드 프로세스를 바로 죽인다
     # (12/17 0시 첫 실행이 그렇게 즉사 — 시험으로 확인). 8시 stop이 EXIT로 끝내면 이 wsl.exe도 끝난다.
@@ -24,7 +24,7 @@ case "${1:-}" in
     ;;
   stop)
     if ! pgrep -f "$mine" > /dev/null; then echo "window stop: 도는 것 없음 $(date)" >> "$LOG/P2_STATUS"; exit 0; fi
-    for d in ~/dft_scratch/p2_*; do [ -d "$d" ] && touch "$d/$(basename "$d").EXIT"; done
+    for d in ~/dft_scratch/p[0-9]*_*; do [ -d "$d" ] && touch "$d/$(basename "$d").EXIT"; done   # p01_(벌크 밴드)·p2_(슬랩)
     echo "window stop: EXIT 요청 $(date)" >> "$LOG/P2_STATUS"
     for i in $(seq 1 270); do pgrep -f "$mine" > /dev/null || break; sleep 10; done
     if pgrep -f "$mine" > /dev/null; then
@@ -33,7 +33,7 @@ case "${1:-}" in
       for p in $(pgrep -f "$mine"); do killtree "$p"; done
       echo "window stop: 45분 안에 안 멈춰 강제 종료 $(date)" >> "$LOG/P2_STATUS"
     fi
-    rm -f ~/dft_scratch/p2_*/*.EXIT
+    rm -f ~/dft_scratch/p[0-9]*_*/*.EXIT
     echo "window stop 완료 $(date)" >> "$LOG/P2_STATUS"
     ;;
   *) echo "usage: $0 start|stop"; exit 2 ;;

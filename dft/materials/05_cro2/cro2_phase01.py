@@ -248,6 +248,11 @@ def electronic(at: Atoms, out: Path, prefix: str, u: float, with_afm: bool = Tru
     info["efermi_nscf"] = ef
     res = {"fm": scf, "dos": info}
     plot_dos(E, up, dw, pd, ef, out / "dos.png", out.name)
+    # 12/20 사용자 지시: 기본으로 밴드까지. a = b면 정방 경로, 아니면 사방 경로
+    from cro2_bands import bands_stage   # 여기서 불러야 순환 import가 안 생긴다
+    la = at.cell.lengths()
+    res["bands"] = bands_stage(out / "scf" / "espresso.pwi", out, "bulk_tet" if abs(la[0] - la[1]) < 1e-3 else "bulk_orc",
+                               ef, out.name + " — bands", nbnd=NBND)
     if with_afm:
         afm = afm_copy(at)
         write_pw(afm, out / "afm_scf", "scf", prefix + "_afm", scratch_dir(prefix + "_afm"), u, k())
@@ -408,6 +413,9 @@ def finish(name: str, r: dict, title: str, explain: str, publish: bool) -> None:
     out = OUT_ROOT / name
     (out / "summary.json").write_text(json.dumps(r, ensure_ascii=False, indent=2), encoding="utf-8")
     write_report(out, r, title, explain)
+    if r.get("bands"):
+        from cro2_bands import add_to_report
+        add_to_report(out / "report.html", r["bands"])
     if publish:
         links = publish_and_get_links("CrO2", PUB[name], out, title)
         print_links(links)
