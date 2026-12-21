@@ -34,7 +34,7 @@ for p in (str(DFT_ROOT), str(HERE)):
     if p not in sys.path:
         sys.path.insert(0, p)
 
-from qe_lab.paths import _bin, pw_command  # noqa: E402
+from qe_lab.paths import PSEUDO_DIR, _bin, pw_command  # noqa: E402
 from cro2_phase01 import nprocs_now, run  # noqa: E402  (nice 19, OMP_NUM_THREADS=1)
 
 STOP_MARK = "Program stopped by user request"
@@ -101,6 +101,12 @@ def pwi_get(txt: str, key: str) -> str:
     if not m:
         raise RuntimeError(f"입력에서 {key} 못 찾음")
     return m.group(1)
+
+
+def localize(src: str) -> str:
+    """다른 머신(집컴)에서 만든 입력의 outdir·pseudo_dir을 이 머신 경로로 바꾼다."""
+    t = _set(src, "CONTROL", "outdir", f"'{Path.home() / 'dft_scratch' / pwi_get(src, 'prefix')}'")
+    return _set(t, "CONTROL", "pseudo_dir", f"'{PSEUDO_DIR}'")
 
 
 def make_scf(src: str, kgrid: str | None = None, tot_mag: float | None = None, from_file: bool = False) -> str:
@@ -259,6 +265,7 @@ BACKFILL = [  # (결과 폴더, 발행 이름, 밴드 종류, 슬랩의 이완�
     ("phase01/strain_100_f50", "05_strain_TiO2-100_f50_u0", "bulk_orc", None),
     ("phase2/s001_n1", "06_slab_TiO2-001_n1_u0", "slab_sq", "4 4 1  0 0 0"),
     ("phase2/s001_n2", "06_slab_TiO2-001_n2_u0", "slab_sq", "4 4 1  0 0 0"),
+    ("phase2/s100_n1", "06_slab_TiO2-100_n1_u0", "slab_rect", "4 6 1  0 0 0"),   # 집컴에서 계산, 12/21 가져옴
 ]
 BULK_NBND = 40
 
@@ -279,7 +286,7 @@ def backfill_one(rel: str, pub: str, kind: str, kgrid_relax: str | None, publish
     ref = r["scf"] if slab else r["fm"]
     ef = r.get("efermi_nscf") if slab else r["dos"].get("efermi_nscf")
     ef = ef if ef is not None else ref["efermi"]
-    src = src_pwi.read_text(encoding="utf-8")
+    src = localize(src_pwi.read_text(encoding="utf-8"))
     scratch = Path(pwi_get(src, "outdir"))
     bd = out / "bands"
     chk = bd / "state_check.json"
